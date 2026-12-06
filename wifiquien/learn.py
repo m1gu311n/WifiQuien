@@ -36,6 +36,76 @@ class Card:
     command_hint: str
 
 
+@dataclass
+class Question:
+    text: str
+    options: list[str]
+    correct: int          # índice de la opción correcta
+    why: str
+
+
+def quiz() -> list[Question]:
+    """Preguntas de repaso para después de leer las fichas. Pensadas para clase (SMR/ASIR)."""
+    return [
+        Question(
+            "¿Para qué sirve la máscara de subred (el /24)?",
+            ["Para cifrar el wifi",
+             "Para saber qué parte de la IP es la red y qué parte el aparato",
+             "Para darle más velocidad a la red",
+             "Para esconder la IP"],
+            1,
+            "La máscara separa la parte de red de la parte del aparato. Un /24 deja 254 aparatos.",
+        ),
+        Question(
+            "Dentro de tu red local, ¿los aparatos se localizan entre sí por...?",
+            ["Su IP", "Su nombre", "Su MAC", "Su fabricante"],
+            2,
+            "Dentro de la red se habla por MAC. ARP traduce una IP a la MAC correspondiente.",
+        ),
+        Question(
+            "¿Qué hace el protocolo ARP?",
+            ["Reparte las IPs", "Traduce una IP a una MAC",
+             "Conecta con Internet", "Cifra las contraseñas"],
+            1,
+            "ARP pregunta «¿quién tiene esta IP?» y apunta la MAC que responde en la tabla ARP.",
+        ),
+        Question(
+            "Un móvil moderno enseña una MAC distinta en cada wifi. ¿Por qué?",
+            ["Está estropeado", "Para ir más rápido",
+             "Para que no te sigan de una red a otra (MAC privada)", "Porque tiene virus"],
+            2,
+            "Es la MAC privada o aleatoria, una medida de privacidad. Por eso no se sabe su fabricante.",
+        ),
+        Question(
+            "¿Quién reparte normalmente las direcciones IP en una casa?",
+            ["El servidor DHCP, casi siempre el router", "Cada aparato se la pone a mano",
+             "La operadora una por una", "El antivirus"],
+            0,
+            "El DHCP (el router) presta una IP a cada aparato durante un tiempo (la concesión).",
+        ),
+        Question(
+            "Si el puerto 23 (Telnet) está abierto en un aparato, es...",
+            ["Lo normal y recomendable", "Un servicio antiguo e inseguro que conviene cerrar",
+             "Señal de que va rápido", "El puerto del wifi"],
+            1,
+            "Telnet manda todo sin cifrar. Hoy se usa SSH (puerto 22) en su lugar.",
+        ),
+        Question(
+            "La puerta de enlace (gateway) es...",
+            ["El antivirus del router", "El aparato que saca tu tráfico fuera de la red local",
+             "Un puerto abierto", "La contraseña del wifi"],
+            1,
+            "Es el router: cuando quieres algo fuera de tu red, se lo mandas a él y lo saca a Internet.",
+        ),
+        Question(
+            "¿Cuáles son los canales de 2,4 GHz que no se pisan entre sí?",
+            ["Todos", "1, 6 y 11", "2, 4 y 8", "Solo el 1"],
+            1,
+            "En 2,4 GHz, los canales 1, 6 y 11 no se solapan. Por eso se recomienda usar uno de ellos.",
+        ),
+    ]
+
+
 def _code(text: str) -> str:
     return f"<code>{text}</code>"
 

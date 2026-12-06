@@ -1,0 +1,81 @@
+"""Traducción de la interfaz. Idiomas: español (por defecto) e inglés.
+
+Se traduce por el texto en español: `t("Escanear ahora")`. Si no hay traducción, se
+muestra el español tal cual (así nunca sale una cadena vacía). El idioma se guarda en
+los ajustes y se puede cambiar en caliente.
+"""
+
+from __future__ import annotations
+
+_lang = "es"
+
+EN: dict[str, str] = {
+    # pestañas
+    "Dispositivos": "Devices",
+    "Alertas": "Alerts",
+    "Revisión del router": "Router check",
+    "Calidad del wifi": "Wi-Fi quality",
+    "Cortes": "Outages",
+    "Seguridad": "Security",
+    "Aprender": "Learn",
+    "Ajustes": "Settings",
+    # botones comunes
+    "Escanear ahora": "Scan now",
+    "Exportar CSV": "Export CSV",
+    "Guardar informe HTML": "Save HTML report",
+    "Revisar mi router": "Check my router",
+    "Revisar puertos": "Check ports",
+    "Renombrar": "Rename",
+    "Marcar como conocido": "Mark as known",
+    "Marcar como desconocido": "Mark as unknown",
+    "Anterior": "← Previous",
+    "← Anterior": "← Previous",
+    "Siguiente →": "Next →",
+    "Copiar": "Copy",
+    "Actualizar base de fabricantes": "Update vendor database",
+    "Abrir WifiQuién": "Open WifiQuién",
+    "Salir": "Quit",
+    "Comprobar conexión": "Check connection",
+    "Despertar equipo (Wake-on-LAN)": "Wake device (Wake-on-LAN)",
+    # ajustes
+    "Avisos": "Alerts",
+    "Avisarme cuando entre un aparato nuevo en mi wifi": "Warn me when a new device joins my wifi",
+    "Vigilar los cortes de Internet y de la red": "Watch for internet and network outages",
+    "Escanear cada:": "Scan every:",
+    "Abrir WifiQuién al iniciar Windows (en la bandeja)": "Open WifiQuién at Windows startup (in the tray)",
+    "Datos": "Data",
+    "Idioma:": "Language:",
+    # encabezados / varios
+    "Historial de tu red": "Your network's history",
+    "Cuándo": "When",
+    "Qué pasó": "What happened",
+    "Aparato": "Device",
+    "Nuevo aparato": "New device",
+    "Se ha conectado": "Joined",
+    "Se ha ido": "Left",
+    "Tipo": "Type",
+    "Nombre": "Name",
+    "Fabricante": "Vendor",
+    "Estado": "State",
+    "Conocido": "Known",
+    "Desconocido": "Unknown",
+    "Nuevo": "New",
+    "Ficha": "Card",
+    "de": "of",
+    "Pruébalo tú": "Try it yourself",
+}
+
+
+def set_language(lang: str) -> None:
+    global _lang
+    _lang = "en" if str(lang).lower().startswith("en") else "es"
+
+
+def language() -> str:
+    return _lang
+
+
+def t(es: str) -> str:
+    if _lang == "es":
+        return es
+    return EN.get(es, es)

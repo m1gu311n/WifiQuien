@@ -26,7 +26,11 @@ except ImportError:  # pragma: no cover
 else:
     _HAS_QT = True
 
-from wifiquien import APP_NAME, __version__, classify, learn, oui, router_check, startup
+from wifiquien import (
+    APP_NAME, __version__, classify, i18n, learn, monitor, oui, report,
+    router_check, security, startup, upnp, wifi_quality, wol,
+)
+from wifiquien.i18n import t
 from wifiquien.cli import NOTICE
 from wifiquien.db import JOINED, LEFT, NEW, Store, StoredDevice
 from wifiquien.net import LocalNetwork, detect
@@ -151,6 +155,7 @@ if _HAS_QT:
             for k, v in [("IP", device.ip or "—"), ("MAC", device.mac or "—"),
                          ("Fabricante", device.vendor or "—"), ("Nombre en la red", device.hostname or "—"),
                          ("Visto por primera vez", device.first_seen.replace("T", " ")),
+                         ("Visto por última vez", device.seen_ago),
                          ("Estado", "Conocido" if device.known else "Desconocido")]:
                 form.addRow(f"<b>{k}:</b>", QLabel(v))
             self.type_box = QComboBox()
@@ -166,6 +171,12 @@ if _HAS_QT:
             if device.private_mac:
                 lay.addWidget(_muted("Este aparato usa una MAC privada (aleatoria). Es normal en móviles y "
                                      "portátiles modernos; por eso no se sabe el fabricante."))
+            if device.is_camera:
+                cam = _muted("📷 Parece una cámara. Recuerda: solo debes mirar las cámaras que sean tuyas "
+                             "o de una red en la que tengas permiso. Si no la reconoces, cambia la "
+                             "contraseña del wifi y revisa quién la ha puesto.")
+                cam.setStyleSheet(f"color: {WARN}; font-weight: bold")
+                lay.addWidget(cam)
 
             self.ports_box = QTextEdit(readOnly=True)
             self.ports_box.setPlaceholderText("Pulsa «Revisar puertos» para ver qué servicios tiene abiertos.")
@@ -182,9 +193,27 @@ if _HAS_QT:
             self._known_text()
             self.b_ports = QPushButton("Revisar puertos")
             self.b_ports.clicked.connect(self.check_ports)
-            for b in (b_rename, self.b_known, self.b_ports):
+            buttons = [b_rename, self.b_known, self.b_ports]
+            if device.mac:
+                self.b_wake = QPushButton("Despertar (WoL)")
+                self.b_wake.setToolTip("Enviar un paquete mágico de Wake-on-LAN para encender este equipo. "
+                                       "Solo funciona si el equipo lo tiene activado y suele ir por cable.")
+                self.b_wake.clicked.connect(self.wake_device)
+                buttons.append(self.b_wake)
+            for b in buttons:
                 row.addWidget(b)
             lay.addLayout(row)
+
+        def wake_device(self) -> None:
+            try:
+                wol.wake(self.device.mac)
+            except (ValueError, OSError) as exc:
+                QMessageBox.warning(self, APP_NAME, f"No se pudo enviar: {exc}")
+                return
+            QMessageBox.information(
+                self, APP_NAME,
+                "Paquete de encendido enviado. Si el equipo tiene Wake-on-LAN activado (en la BIOS y en "
+                "la tarjeta de red) y está conectado por cable, debería encenderse en unos segundos.")
 
         def _known_text(self) -> None:
             self.b_known.setText("Marcar como desconocido" if self.device.known else "Marcar como conocido")
@@ -261,10 +290,14 @@ if _HAS_QT:
             self.b_scan = QPushButton("Escanear ahora")
             self.b_scan.setStyleSheet(f"background:{ACCENT}; color:white; padding:8px 18px; font-weight:bold")
             self.b_scan.clicked.connect(main.start_scan)
+            b_report = QPushButton("Guardar informe HTML")
+            b_report.setToolTip("Genera una página con el estado de tu red para entregar una práctica o guardarla.")
+            b_report.clicked.connect(main.save_report)
             b_export = QPushButton("Exportar CSV")
             b_export.clicked.connect(main.export)
             row.addWidget(self.b_scan)
             row.addStretch()
+            row.addWidget(b_report)
             row.addWidget(b_export)
             lay.addLayout(row)
             lay.addWidget(_muted("Doble clic en un dispositivo para ver el detalle, cambiar su tipo, "
@@ -313,6 +346,9 @@ if _HAS_QT:
                             item.setForeground(QColor(DANGER))
                         elif not d.known:
                             item.setForeground(QColor(WARN))
+                    if d.is_camera and c == 0:
+                        item.setForeground(QColor(WARN))
+                        item.setToolTip("Parece una cámara. Míralas solo en redes tuyas o con permiso.")
                     self.table.setItem(r, c, item)
             self.table.setSortingEnabled(True)
 
@@ -445,6 +481,121 @@ if _HAS_QT:
             self.main.store.set_setting("router_done", json.dumps(sorted(done)))
             QTimer.singleShot(0, self.render_checks)
 
+    class QuizDialog(QDialog):
+        """Test de repaso: una pregunta cada vez, con corrección y explicación."""
+
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.setWindowTitle("Test · Aprender")
+            self.setMinimumWidth(560)
+            self.questions = learn.quiz()
+            self.index = 0
+            self.score = 0
+            self.answered = False
+
+            lay = QVBoxLayout(self)
+            self.counter = _muted("")
+            lay.addWidget(self.counter)
+            self.question = _title("", 15)
+            self.question.setWordWrap(True)
+            lay.addWidget(self.question)
+
+            self.option_box = QWidget()
+            self.option_layout = QVBoxLayout(self.option_box)
+            lay.addWidget(self.option_box)
+
+            self.feedback = QLabel("")
+            self.feedback.setWordWrap(True)
+            lay.addWidget(self.feedback)
+            lay.addStretch()
+
+            nav = QHBoxLayout()
+            nav.addStretch()
+            self.b_next = QPushButton("Comprobar")
+            self.b_next.setStyleSheet(f"background:{ACCENT}; color:white; padding:6px 16px; font-weight:bold")
+            self.b_next.clicked.connect(self.on_next)
+            nav.addWidget(self.b_next)
+            lay.addLayout(nav)
+            self.buttons: list[QPushButton] = []
+            self.show_question()
+
+        def show_question(self) -> None:
+            self.answered = False
+            self.feedback.setText("")
+            while self.option_layout.count():
+                item = self.option_layout.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self.buttons = []
+            q = self.questions[self.index]
+            self.counter.setText(f"Pregunta {self.index + 1} de {len(self.questions)} · aciertos: {self.score}")
+            self.question.setText(q.text)
+            for i, opt in enumerate(q.options):
+                b = QPushButton(opt)
+                b.setStyleSheet("text-align:left; padding:8px")
+                b.clicked.connect(lambda _=False, idx=i: self.choose(idx))
+                self.option_layout.addWidget(b)
+                self.buttons.append(b)
+            self.b_next.setEnabled(False)
+            self.b_next.setText("Comprobar")
+            self.selected = None
+
+        def choose(self, idx: int) -> None:
+            if self.answered:
+                return
+            self.selected = idx
+            for i, b in enumerate(self.buttons):
+                b.setStyleSheet("text-align:left; padding:8px" +
+                                (f"; border:2px solid {ACCENT}" if i == idx else ""))
+            self.b_next.setEnabled(True)
+
+        def on_next(self) -> None:
+            if not self.answered:
+                self.reveal()
+            else:
+                self.index += 1
+                if self.index >= len(self.questions):
+                    self.finish()
+                else:
+                    self.show_question()
+
+        def reveal(self) -> None:
+            self.answered = True
+            q = self.questions[self.index]
+            if self.selected == q.correct:
+                self.score += 1
+            for i, b in enumerate(self.buttons):
+                b.setEnabled(False)
+                if i == q.correct:
+                    b.setStyleSheet(f"text-align:left; padding:8px; background:{ACCENT}; color:white")
+                elif i == self.selected:
+                    b.setStyleSheet(f"text-align:left; padding:8px; background:{DANGER}; color:white")
+            ok = self.selected == q.correct
+            head = "✅ Correcto. " if ok else "❌ No era esa. "
+            color = ACCENT if ok else DANGER
+            self.feedback.setText(f"<span style='color:{color}'><b>{head}</b></span>{q.why}")
+            self.b_next.setText("Terminar" if self.index == len(self.questions) - 1 else "Siguiente →")
+
+        def finish(self) -> None:
+            total = len(self.questions)
+            self.question.setText(f"Has acertado {self.score} de {total}.")
+            self.counter.setText("")
+            while self.option_layout.count():
+                item = self.option_layout.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            if self.score == total:
+                msg = "¡Perfecto! Te sabes la red al dedillo."
+            elif self.score >= total * 0.6:
+                msg = "Muy bien. Repasa las fichas de lo que has fallado y lo clavas."
+            else:
+                msg = "Repasa las fichas de la pestaña Aprender y vuelve a intentarlo."
+            self.feedback.setText(msg)
+            self.b_next.setText("Cerrar")
+            self.b_next.clicked.disconnect()
+            self.b_next.clicked.connect(self.accept)
+            self.b_next.setEnabled(True)
+
     class LearnTab(QWidget):
         def __init__(self, main: "MainWindow"):
             super().__init__()
@@ -484,7 +635,12 @@ if _HAS_QT:
             self.b_next = QPushButton("Siguiente →")
             self.b_prev.clicked.connect(lambda: self.go(-1))
             self.b_next.clicked.connect(lambda: self.go(1))
+            b_quiz = QPushButton("Hacer el test")
+            b_quiz.setStyleSheet(f"background:{ACCENT}; color:white; padding:6px 16px; font-weight:bold")
+            b_quiz.clicked.connect(lambda: QuizDialog(self).exec())
             nav.addWidget(self.b_prev)
+            nav.addStretch()
+            nav.addWidget(b_quiz)
             nav.addStretch()
             nav.addWidget(self.b_next)
             lay.addLayout(nav)
@@ -507,6 +663,176 @@ if _HAS_QT:
             self.counter.setText(f"Ficha {self.index + 1} de {len(self.cards)}")
             self.b_prev.setEnabled(self.index > 0)
             self.b_next.setEnabled(self.index < len(self.cards) - 1)
+
+    class WifiQualityTab(QWidget):
+        def __init__(self, main: "MainWindow"):
+            super().__init__()
+            self.main = main
+            lay = QVBoxLayout(self)
+            lay.addWidget(_title("Calidad del wifi"))
+            lay.addWidget(_muted("Mira la señal, la banda y el canal de tu wifi, y qué redes vecinas compiten "
+                                 "por el mismo canal. Todo se lee de tu propia conexión, sin tocar nada."))
+            self.headline = _title("", 18)
+            self.headline.setWordWrap(True)
+            lay.addWidget(self.headline)
+            self.browser = QTextBrowser()
+            lay.addWidget(self.browser, 1)
+            row = QHBoxLayout()
+            self.b_check = QPushButton("Comprobar wifi")
+            self.b_check.setStyleSheet(f"background:{ACCENT}; color:white; padding:8px 18px; font-weight:bold")
+            self.b_check.clicked.connect(self.run)
+            row.addWidget(self.b_check)
+            row.addStretch()
+            lay.addLayout(row)
+
+        def run(self) -> None:
+            self.b_check.setEnabled(False)
+            self.headline.setText("Mirando tu wifi...")
+            self._thread = run_in_thread(self, wifi_quality.status, on_done=self.show_status,
+                                         on_fail=self.fail)
+
+        def fail(self, msg: str) -> None:
+            self.b_check.setEnabled(True)
+            self.headline.setText("No se pudo medir el wifi")
+            self.browser.setPlainText(msg)
+
+        def show_status(self, st: wifi_quality.WifiStatus) -> None:
+            self.b_check.setEnabled(True)
+            self.main.wifi_status = st
+            if not st.connected:
+                self.headline.setStyleSheet(f"color: {MUTED}")
+                self.headline.setText("No estás conectado por wifi")
+                self.browser.setHtml("<p>" + "</p><p>".join(wifi_quality.advice(st)) + "</p>")
+                return
+            words = wifi_quality.signal_words(st.signal)
+            color = ACCENT if (st.signal or 0) >= 50 else (WARN if (st.signal or 0) >= 30 else DANGER)
+            self.headline.setStyleSheet(f"color: {color}")
+            self.headline.setText(f"{st.ssid} · señal {words} ({st.signal}%)")
+            parts = [f"<p><b>Banda:</b> {st.band or '—'} &nbsp; <b>Canal:</b> {st.channel or '—'}"]
+            if st.rx_mbps:
+                parts.append(f" &nbsp; <b>Velocidad de enlace:</b> {st.rx_mbps} Mbps")
+            parts.append("</p>")
+            parts.append(f"<p><b>{len(st.neighbors)}</b> redes vecinas detectadas, "
+                         f"<b>{len(st.same_channel)}</b> en tu mismo canal.</p>")
+            tips = wifi_quality.advice(st)
+            if tips:
+                parts.append("<h3>Consejos</h3><ul>" + "".join(f"<li>{x}</li>" for x in tips) + "</ul>")
+            self.browser.setHtml("".join(parts))
+
+    class OutagesTab(QWidget):
+        SCOPE_TEXT = {"internet": ("Se cortó Internet", WARN), "red": ("Se cortó la red", DANGER)}
+
+        def __init__(self, main: "MainWindow"):
+            super().__init__()
+            self.main = main
+            lay = QVBoxLayout(self)
+            lay.addWidget(_title("Cortes"))
+            lay.addWidget(_muted("¿Va el wifi? ¿Va Internet? Comprueba la conexión y deja apuntados los cortes, "
+                                 "distinguiendo un fallo de tu red de uno de la operadora."))
+            notice = _muted("Aviso: para saber si hay Internet se envía un ping a un servidor de fuera "
+                            "(1.1.1.1 de Cloudflare). Es lo único que sale a Internet, y solo cuando tú lo pides "
+                            "o activas la vigilancia en Ajustes.")
+            notice.setStyleSheet(f"color: {WARN}")
+            lay.addWidget(notice)
+            self.status = _title("", 16)
+            self.status.setWordWrap(True)
+            lay.addWidget(self.status)
+            self.table = QTableWidget(0, 3)
+            self.table.setHorizontalHeaderLabels(["Qué pasó", "Empezó", "Duró / sigue"])
+            self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+            self.table.verticalHeader().setVisible(False)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            lay.addWidget(self.table, 1)
+            row = QHBoxLayout()
+            self.b_check = QPushButton("Comprobar conexión")
+            self.b_check.setStyleSheet(f"background:{ACCENT}; color:white; padding:8px 18px; font-weight:bold")
+            self.b_check.clicked.connect(self.run)
+            row.addWidget(self.b_check)
+            row.addStretch()
+            lay.addLayout(row)
+
+        def run(self) -> None:
+            self.b_check.setEnabled(False)
+            self.status.setText("Comprobando...")
+            gw = self.main.gateway_ip()
+            self._thread = run_in_thread(self, monitor.check, gw, on_done=self.show_state, on_fail=self.fail)
+
+        def fail(self, msg: str) -> None:
+            self.b_check.setEnabled(True)
+            self.status.setText(f"No se pudo comprobar: {msg}")
+
+        def show_state(self, state: monitor.ConnState) -> None:
+            self.b_check.setEnabled(True)
+            color = {monitor.OK: ACCENT, monitor.NO_INTERNET: WARN, monitor.NO_RED: DANGER}[state.status]
+            self.status.setStyleSheet(f"color: {color}")
+            self.status.setText(state.text)
+            if self.main.local:
+                self.main.store.record_connectivity(str(self.main.local.network), state.status)
+                self.refresh()
+
+        def refresh(self) -> None:
+            if not self.main.local:
+                return
+            outs = self.main.store.outages(str(self.main.local.network))
+            self.table.setRowCount(len(outs))
+            for r, o in enumerate(outs):
+                text, color = self.SCOPE_TEXT.get(o.scope, (o.scope, None))
+                from wifiquien.db import _minutes_between
+                from wifiquien.util import ago
+                dur = f"sigue (desde {ago(o.started_at)})" if o.ongoing \
+                    else _minutes_between(o.started_at, o.ended_at)
+                cells = [text, o.started_at.replace("T", " ")[:16], dur]
+                for c, v in enumerate(cells):
+                    item = QTableWidgetItem(v)
+                    if color and c == 0:
+                        item.setForeground(QColor(color))
+                    self.table.setItem(r, c, item)
+
+    class SecurityTab(QWidget):
+        def __init__(self, main: "MainWindow"):
+            super().__init__()
+            self.main = main
+            lay = QVBoxLayout(self)
+            lay.addWidget(_title("Seguridad"))
+            lay.addWidget(_muted("WifiQuién vigila señales de que alguien suplante a tu router (la MAC del router "
+                                 "cambia, o dos aparatos comparten MAC). Solo observa el escaneo; no ataca ni "
+                                 "prueba nada. Las alertas aparecen aquí tras cada escaneo."))
+            self.empty = _muted("Sin alertas por ahora. Buena señal.")
+            lay.addWidget(self.empty)
+            self.browser = QTextBrowser()
+            lay.addWidget(self.browser, 1)
+            row = QHBoxLayout()
+            self.b_trust = QPushButton("He cambiado de router (confiar en el actual)")
+            self.b_trust.setToolTip("Si has cambiado de router a propósito, guarda su MAC como de confianza "
+                                    "para dejar de avisarte del cambio.")
+            self.b_trust.clicked.connect(self.trust)
+            row.addWidget(self.b_trust)
+            row.addStretch()
+            lay.addLayout(row)
+
+        def refresh(self) -> None:
+            if not self.main.local:
+                return
+            alerts = self.main.store.sec_alerts(str(self.main.local.network))
+            self.empty.setVisible(not alerts)
+            self.browser.setVisible(bool(alerts))
+            if not alerts:
+                return
+            from wifiquien.util import ago
+            html = []
+            for a in alerts:
+                color = DANGER if "suplant" in a.detail.lower() or "cambiado" in a.kind else WARN
+                html.append(f"<p style='border-left:4px solid {color}; padding-left:8px'>"
+                            f"<b>{ago(a.at)}</b><br>{a.detail}</p>")
+            self.browser.setHtml("".join(html))
+
+        def trust(self) -> None:
+            gw = next((d for d in self.main.devices if d.is_gateway), None)
+            if not self.main.local or not gw or not gw.mac:
+                QMessageBox.information(self, APP_NAME, "Aún no sé cuál es tu router. Haz un escaneo primero.")
+                return
+            security.trust_current_gateway(self.main.store, str(self.main.local.network), gw.mac)
+            QMessageBox.information(self, APP_NAME, "Hecho. Guardada la MAC del router actual como de confianza.")
 
     class SettingsTab(QWidget):
         def __init__(self, main: "MainWindow"):
@@ -539,6 +865,25 @@ if _HAS_QT:
             self.cb_startup.setChecked(startup.is_enabled())
             self.cb_startup.toggled.connect(self.toggle_startup)
             lay.addWidget(self.cb_startup)
+            self.cb_monitor = QCheckBox("Vigilar los cortes de Internet y de la red")
+            self.cb_monitor.setChecked(store.get_setting("monitor", "0") == "1")
+            self.cb_monitor.toggled.connect(self.save)
+            lay.addWidget(self.cb_monitor)
+            lay.addWidget(_muted("Al vigilar los cortes, en cada escaneo se hace un ping a 1.1.1.1 (Cloudflare) "
+                                 "para saber si Internet funciona. Es lo único que WifiQuién envía fuera."))
+
+            lay.addSpacing(16)
+            lay.addWidget(QLabel("<b>Idioma</b>"))
+            lrow = QHBoxLayout()
+            lrow.addWidget(QLabel("Idioma:"))
+            self.lang = QComboBox()
+            self.lang.addItem("Español", "es")
+            self.lang.addItem("English", "en")
+            self.lang.setCurrentIndex(0 if i18n.language() == "es" else 1)
+            self.lang.currentIndexChanged.connect(self.change_language)
+            lrow.addWidget(self.lang)
+            lrow.addStretch()
+            lay.addLayout(lrow)
 
             lay.addSpacing(16)
             lay.addWidget(QLabel("<b>Datos</b>"))
@@ -563,7 +908,14 @@ if _HAS_QT:
         def save(self) -> None:
             self.main.store.set_setting("alerts", "1" if self.cb_alerts.isChecked() else "0")
             self.main.store.set_setting("interval", str(self.interval.currentData()))
+            self.main.store.set_setting("monitor", "1" if self.cb_monitor.isChecked() else "0")
             self.main.apply_alert_settings()
+
+        def change_language(self) -> None:
+            lang = self.lang.currentData()
+            i18n.set_language(lang)
+            self.main.store.set_setting("language", lang)
+            self.main.retranslate()
 
         def toggle_startup(self, enabled: bool) -> None:
             try:
@@ -578,9 +930,11 @@ if _HAS_QT:
         def __init__(self, minimized: bool = False) -> None:
             super().__init__()
             self.store = Store()
+            i18n.set_language(self.store.get_setting("language", "es"))
             self.local: LocalNetwork | None = None
             self.devices: list[StoredDevice] = []
             self.router_facts: router_check.RouterFacts | None = None
+            self.wifi_status: wifi_quality.WifiStatus | None = None
             self.scanning = False
             self._quitting = False
             self._start_minimized = minimized
@@ -590,14 +944,20 @@ if _HAS_QT:
             self.tabs = QTabWidget()
             self.devices_tab = DevicesTab(self)
             self.alerts_tab = AlertsTab(self)
+            self.wifi_tab = WifiQualityTab(self)
+            self.outages_tab = OutagesTab(self)
+            self.security_tab = SecurityTab(self)
             self.router_tab = RouterTab(self)
             self.learn_tab = LearnTab(self)
             self.settings_tab = SettingsTab(self)
-            self.tabs.addTab(self.devices_tab, "Dispositivos")
-            self.tabs.addTab(self.alerts_tab, "Alertas")
-            self.tabs.addTab(self.router_tab, "Revisión del router")
-            self.tabs.addTab(self.learn_tab, "Aprender")
-            self.tabs.addTab(self.settings_tab, "Ajustes")
+            self._tabs = [
+                (self.devices_tab, "Dispositivos"), (self.alerts_tab, "Alertas"),
+                (self.wifi_tab, "Calidad del wifi"), (self.outages_tab, "Cortes"),
+                (self.security_tab, "Seguridad"), (self.router_tab, "Revisión del router"),
+                (self.learn_tab, "Aprender"), (self.settings_tab, "Ajustes"),
+            ]
+            for widget, name in self._tabs:
+                self.tabs.addTab(widget, t(name))
             self.setCentralWidget(self.tabs)
 
             self.timer = QTimer(self)
@@ -702,7 +1062,10 @@ if _HAS_QT:
             self.devices_tab.set_scanning(False)
             self.local = local
             self.devices = self.store.record_scan(str(local.network), found)
+            self._run_security()
             self._render()
+            if self.store.get_setting("monitor", "0") == "1":
+                self._run_monitor()
             new = [d for d in self.devices if d.is_new]
             if new and self.tray and (background or not self.isVisible() or self.alerts_enabled()):
                 names = ", ".join(f"{classify.label(d.device_type)} {d.vendor or ''}".strip() for d in new[:3])
@@ -728,9 +1091,40 @@ if _HAS_QT:
             last = self.store.last_scan(str(self.local.network))
             self.devices_tab.render_devices(self.local, self.devices, last["at"] if last else None)
             self.alerts_tab.refresh(str(self.local.network))
+            self.security_tab.refresh()
+            self.outages_tab.refresh()
             self.learn_tab.refresh()
             if self.tray:
                 self.tray.setToolTip(f"{APP_NAME}: {len(self.devices)} dispositivos")
+
+        def _run_security(self) -> None:
+            if not self.local:
+                return
+            issues = security.check_and_record(self.store, str(self.local.network), self.devices)
+            risky = [i for i in issues if i.level == "riesgo"]
+            if risky and self.tray:
+                self.tray.showMessage("Aviso de seguridad en tu red", risky[0].detail[:180],
+                                      QSystemTrayIcon.Warning, 12000)
+
+        def _run_monitor(self) -> None:
+            gw = self.gateway_ip()
+            self._mon_thread = run_in_thread(self, monitor.check, gw, on_done=self._on_monitor)
+
+        def _on_monitor(self, state) -> None:
+            if not self.local:
+                return
+            notice = self.store.record_connectivity(str(self.local.network), state.status)
+            self.outages_tab.refresh()
+            if notice and self.tray:
+                self.tray.showMessage(APP_NAME, notice, QSystemTrayIcon.Information, 8000)
+
+        def gateway_ip(self) -> str | None:
+            gw = next((d for d in self.devices if d.is_gateway), None)
+            return gw.ip if gw else None
+
+        def retranslate(self) -> None:
+            for i, (_widget, name) in enumerate(self._tabs):
+                self.tabs.setTabText(i, t(name))
 
         def learn_context(self) -> learn.LearnContext:
             if not self.local:
@@ -753,6 +1147,21 @@ if _HAS_QT:
             if path:
                 n = self.store.export_csv(str(self.local.network), path)
                 QMessageBox.information(self, APP_NAME, f"Exportados {n} dispositivos.")
+
+        def save_report(self) -> None:
+            if not self.local:
+                QMessageBox.information(self, APP_NAME, "Haz un escaneo primero.")
+                return
+            path, _ = QFileDialog.getSaveFileName(self, "Guardar informe", "informe-red.html",
+                                                  "Página web (*.html)")
+            if not path:
+                return
+            checks = router_check.run_checks(self.router_facts) if self.router_facts else None
+            tips = wifi_quality.advice(self.wifi_status) if self.wifi_status else None
+            html = report.build(str(self.local.network), self.devices, checks=checks,
+                                wifi=self.wifi_status, wifi_tips=tips)
+            Path(path).write_text(html, encoding="utf-8")
+            QMessageBox.information(self, APP_NAME, "Informe guardado. Se abre en cualquier navegador.")
 
         def update_oui(self) -> None:
             QApplication.setOverrideCursor(Qt.WaitCursor)

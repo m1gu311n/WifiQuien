@@ -6,7 +6,10 @@ import argparse
 import json
 import sys
 
-from wifiquien import APP_NAME, __version__, classify, oui, router_check
+from wifiquien import (
+    APP_NAME, __version__, classify, monitor, oui, report, router_check,
+    security, upnp, wifi_quality, wol,
+)
 from wifiquien.db import Store
 from wifiquien.net import detect
 from wifiquien.ports import explain
@@ -172,6 +175,115 @@ def cmd_history(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def cmd_wifi(args: argparse.Namespace, store: Store) -> int:
+    st = wifi_quality.status()
+    if not st.connected:
+        for tip in wifi_quality.advice(st):
+            print(tip)
+        return 0
+    print(f"Red: {st.ssid}")
+    print(f"Señal: {wifi_quality.signal_words(st.signal)} ({st.signal}%)  ·  "
+          f"Banda: {st.band or '—'}  ·  Canal: {st.channel or '—'}"
+          + (f"  ·  Enlace: {st.rx_mbps} Mbps" if st.rx_mbps else ""))
+    print(f"Redes vecinas: {len(st.neighbors)} ({len(st.same_channel)} en tu mismo canal)")
+    tips = wifi_quality.advice(st)
+    if tips:
+        print("\nConsejos:")
+        for tip in tips:
+            print(f"  - {tip}")
+    return 0
+
+
+def cmd_cortes(args: argparse.Namespace, store: Store) -> int:
+    network = _network(store)
+    if args.check:
+        print("Aviso: para comprobar Internet se envía un ping a 1.1.1.1 (Cloudflare).")
+        state = monitor.check()
+        print(state.text)
+        notice = store.record_connectivity(network, state.status)
+        if notice:
+            print(notice)
+        return 0
+    outs = store.outages(network, limit=args.limit)
+    if not outs:
+        print("No hay cortes apuntados. Usa `wifiquien cortes --check` para comprobar la conexión ahora.")
+        return 0
+    from wifiquien.db import _minutes_between
+    from wifiquien.util import ago
+    rows = []
+    for o in outs:
+        que = "Internet" if o.scope == "internet" else "la red"
+        dur = f"sigue ({ago(o.started_at)})" if o.ongoing else _minutes_between(o.started_at, o.ended_at)
+        rows.append([o.started_at.replace("T", " ")[:16], que, dur])
+    print(_table(rows, ["Empezó", "Qué se cortó", "Duró / sigue"]))
+    return 0
+
+
+def cmd_puertos_internet(args: argparse.Namespace, store: Store) -> int:
+    local = detect()
+    print("Preguntando al router por los puertos abiertos hacia Internet (UPnP)...")
+    try:
+        mappings = upnp.list_mappings(local.ip)
+    except RuntimeError as exc:
+        print(str(exc))
+        return 1
+    if not mappings:
+        print("No hay puertos abiertos hacia Internet por UPnP. Bien.")
+        return 0
+    rows = [[str(m.external_port), m.protocol, f"{m.internal_client}:{m.internal_port}",
+             m.description or ""] for m in mappings]
+    print(_table(rows, ["Puerto ext.", "Prot.", "Aparato", "Descripción"]))
+    risky = upnp.risky(mappings)
+    if risky:
+        print("\nOjo con estos puertos abiertos hacia Internet:")
+        for m in risky:
+            print(f"  - {m.external_port} → {m.internal_client}:{m.internal_port} ({m.description or 'sin nombre'})")
+        print("Si no sabes qué programa los abrió, considera desactivar UPnP en el router.")
+    return 0
+
+
+def cmd_seguridad(args: argparse.Namespace, store: Store) -> int:
+    network = _network(store)
+    local = detect()
+    devices = store.devices(network)
+    if not devices:
+        print("No hay dispositivos guardados. Ejecuta `wifiquien scan` primero.")
+        return 0
+    issues = security.check_and_record(store, network, devices)
+    if not issues:
+        print("Sin alertas de seguridad. Buena señal.")
+    else:
+        for i in issues:
+            mark = "[RIESGO]" if i.level == "riesgo" else "[REVISA]"
+            print(f"{mark} {i.detail}")
+    return 0 if not any(i.level == "riesgo" for i in issues) else 2
+
+
+def cmd_wol(args: argparse.Namespace, store: Store) -> int:
+    try:
+        wol.wake(args.mac)
+    except (ValueError, OSError) as exc:
+        print(f"No se pudo enviar: {exc}", file=sys.stderr)
+        return 1
+    print(f"Paquete de encendido enviado a {args.mac}. Si el equipo tiene Wake-on-LAN activado y va por "
+          "cable, debería encenderse en unos segundos.")
+    return 0
+
+
+def cmd_informe(args: argparse.Namespace, store: Store) -> int:
+    local = detect()
+    network = str(local.network)
+    devices = store.devices(network)
+    if not devices:
+        print("No hay dispositivos guardados. Ejecuta `wifiquien scan` primero.")
+        return 1
+    html = report.build(network, devices)
+    with open(args.file, "w", encoding="utf-8") as fh:
+        fh.write(html)
+    print(f"Informe guardado en {args.file}. Ábrelo en cualquier navegador.")
+    return 0
+
+
 def cmd_gui(args: argparse.Namespace, store: Store) -> int:
     store.close()
     from wifiquien.gui import main as gui_main
@@ -214,6 +326,22 @@ def build_parser() -> argparse.ArgumentParser:
     h = sub.add_parser("history", help="Historial de aparatos que entran y salen")
     h.add_argument("--limit", type=int, default=30)
     h.set_defaults(func=cmd_history)
+
+    sub.add_parser("wifi", help="Calidad del wifi: señal, banda, canal y redes vecinas").set_defaults(func=cmd_wifi)
+    c = sub.add_parser("cortes", help="Cortes de Internet y de la red")
+    c.add_argument("--check", action="store_true", help="Comprobar la conexión ahora (hace ping a 1.1.1.1)")
+    c.add_argument("--limit", type=int, default=30)
+    c.set_defaults(func=cmd_cortes)
+    sub.add_parser("puertos-internet",
+                   help="Puertos que tus aparatos han abierto hacia Internet (UPnP)").set_defaults(func=cmd_puertos_internet)
+    sub.add_parser("seguridad",
+                   help="Busca señales de suplantación del router y MAC duplicadas").set_defaults(func=cmd_seguridad)
+    w = sub.add_parser("wol", help="Enciende un equipo de tu red (Wake-on-LAN)")
+    w.add_argument("mac", help="MAC del equipo a despertar")
+    w.set_defaults(func=cmd_wol)
+    inf = sub.add_parser("informe", help="Guarda un informe HTML de tu red")
+    inf.add_argument("file", help="Archivo .html a crear")
+    inf.set_defaults(func=cmd_informe)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)

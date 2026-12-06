@@ -18,7 +18,7 @@ from wifiquien.classify import label as type_label
 from wifiquien.paths import data_dir
 from wifiquien.scanner import Device
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -59,6 +59,20 @@ CREATE TABLE IF NOT EXISTS events (
     at TEXT NOT NULL,
     key TEXT NOT NULL,
     kind TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT
+);
+CREATE TABLE IF NOT EXISTS sec_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL
 );
 """
 
@@ -103,6 +117,16 @@ class StoredDevice:
     def private_mac(self) -> bool:
         return oui.is_private_mac(self.mac)
 
+    @property
+    def seen_ago(self) -> str:
+        from wifiquien.util import ago
+
+        return ago(self.last_seen)
+
+    @property
+    def is_camera(self) -> bool:
+        return self.device_type == "camara"
+
 
 @dataclass
 class Event:
@@ -115,6 +139,24 @@ class Event:
 
 
 @dataclass
+class Outage:
+    scope: str          # "internet" o "red"
+    started_at: str
+    ended_at: str | None
+
+    @property
+    def ongoing(self) -> bool:
+        return self.ended_at is None
+
+
+@dataclass
+class SecAlert:
+    at: str
+    kind: str
+    detail: str
+
+
+@dataclass
 class ScanResult:
     devices: list[StoredDevice]
     new: list[StoredDevice] = field(default_factory=list)
@@ -122,6 +164,19 @@ class ScanResult:
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
+
+
+def _minutes_between(start_iso: str, end_iso: str) -> str:
+    try:
+        delta = datetime.fromisoformat(end_iso) - datetime.fromisoformat(start_iso)
+    except ValueError:
+        return "un rato"
+    secs = int(delta.total_seconds())
+    if secs < 60:
+        return f"{secs} segundos"
+    if secs < 3600:
+        return f"{secs // 60} minutos"
+    return f"{secs // 3600} h {secs % 3600 // 60} min"
 
 
 class Store:
@@ -278,6 +333,58 @@ class Store:
                   device_type=r["user_type"] or r["auto_type"] or "desconocido")
             for r in rows
         ]
+
+    # --- cortes de conexión --------------------------------------------------
+    def record_connectivity(self, network: str, status: str) -> str | None:
+        """Guarda un corte cuando empieza y lo cierra cuando vuelve. `status` es monitor.OK/NO_INTERNET/NO_RED.
+
+        Devuelve un aviso de texto si acaba de empezar o terminar un corte, o None si nada cambió.
+        """
+        now = _now()
+        scope = {"sin_internet": "internet", "sin_red": "red"}.get(status)
+        open_row = self.conn.execute(
+            "SELECT id, scope, started_at FROM outages WHERE network=? AND ended_at IS NULL "
+            "ORDER BY id DESC LIMIT 1", (network,)
+        ).fetchone()
+        with self.conn:
+            if scope is None:  # todo va bien
+                if open_row:
+                    self.conn.execute("UPDATE outages SET ended_at=? WHERE id=?", (now, open_row["id"]))
+                    mins = _minutes_between(open_row["started_at"], now)
+                    which = "Internet" if open_row["scope"] == "internet" else "la red"
+                    return f"{which} ha vuelto (estuvo caído {mins})."
+                return None
+            if open_row and open_row["scope"] == scope:
+                return None  # el mismo corte sigue
+            if open_row:  # cambió el tipo de corte: cerramos el anterior
+                self.conn.execute("UPDATE outages SET ended_at=? WHERE id=?", (now, open_row["id"]))
+            self.conn.execute(
+                "INSERT INTO outages(network, scope, started_at) VALUES(?,?,?)", (network, scope, now)
+            )
+        return ("Se ha cortado Internet (tu red funciona; suele ser la operadora)."
+                if scope == "internet" else "Se ha cortado la red (no se llega al router).")
+
+    def outages(self, network: str, limit: int = 50) -> list[Outage]:
+        rows = self.conn.execute(
+            "SELECT scope, started_at, ended_at FROM outages WHERE network=? ORDER BY id DESC LIMIT ?",
+            (network, limit),
+        ).fetchall()
+        return [Outage(r["scope"], r["started_at"], r["ended_at"]) for r in rows]
+
+    # --- alertas de seguridad ------------------------------------------------
+    def record_sec_alert(self, network: str, kind: str, detail: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO sec_alerts(network, at, kind, detail) VALUES(?,?,?,?)",
+                (network, _now(), kind, detail),
+            )
+
+    def sec_alerts(self, network: str, limit: int = 50) -> list[SecAlert]:
+        rows = self.conn.execute(
+            "SELECT at, kind, detail FROM sec_alerts WHERE network=? ORDER BY id DESC LIMIT ?",
+            (network, limit),
+        ).fetchall()
+        return [SecAlert(r["at"], r["kind"], r["detail"]) for r in rows]
 
     # --- dispositivos --------------------------------------------------------
     def devices(self, network: str) -> list[StoredDevice]:

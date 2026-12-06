@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wifiquien"
-version = "0.1.0"
+version = "0.2.0"
 description = "Escáner de red local que te dice quién está en tu wifi, en español claro."
 readme = "README.md"
 license = { text = "MIT" }
