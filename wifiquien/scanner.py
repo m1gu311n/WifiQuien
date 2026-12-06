@@ -15,6 +15,7 @@ from typing import Callable, Iterable
 
 from wifiquien import names as names_mod
 from wifiquien import oui
+from wifiquien.classify import classify
 from wifiquien.net import IS_WINDOWS, LocalNetwork, normalize_mac, run
 from wifiquien.ports import COMMON_PORTS
 
@@ -34,6 +35,11 @@ class Device:
     is_self: bool = False
     is_gateway: bool = False
     open_ports: list[int] = field(default_factory=list)
+
+    @property
+    def auto_type(self) -> str:
+        return classify(self.vendor, self.hostname, self.mac, self.open_ports,
+                        self.is_gateway, self.is_self)
 
     @property
     def key(self) -> str:

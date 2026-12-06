@@ -6,18 +6,24 @@ Nada sale del ordenador: no hay servidor ni telemetría.
 from __future__ import annotations
 
 import csv
+import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from wifiquien import oui
+from wifiquien.classify import classify
+from wifiquien.classify import label as type_label
 from wifiquien.paths import data_dir
 from wifiquien.scanner import Device
+
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS devices (
-    key TEXT PRIMARY KEY,
+    key TEXT NOT NULL,
     network TEXT NOT NULL,
     mac TEXT,
     ip TEXT,
@@ -26,7 +32,14 @@ CREATE TABLE IF NOT EXISTS devices (
     alias TEXT,
     known INTEGER NOT NULL DEFAULT 0,
     first_seen TEXT NOT NULL,
-    last_seen TEXT NOT NULL
+    last_seen TEXT NOT NULL,
+    is_gateway INTEGER NOT NULL DEFAULT 0,
+    is_self INTEGER NOT NULL DEFAULT 0,
+    auto_type TEXT,
+    user_type TEXT,
+    open_ports TEXT,
+    ports_checked_at TEXT,
+    PRIMARY KEY (key, network)
 );
 CREATE TABLE IF NOT EXISTS scans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,7 +48,22 @@ CREATE TABLE IF NOT EXISTS scans (
     device_count INTEGER NOT NULL,
     new_count INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS scan_devices (
+    scan_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    PRIMARY KEY (scan_id, key)
+);
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL
+);
 """
+
+# Tipos de evento del historial
+NEW, JOINED, LEFT = "nuevo", "entra", "sale"
 
 
 def default_path() -> Path:
@@ -54,12 +82,42 @@ class StoredDevice:
     known: bool
     first_seen: str
     last_seen: str
+    is_gateway: bool = False
+    is_self: bool = False
+    auto_type: str | None = None
+    user_type: str | None = None
+    open_ports: list[int] | None = None
+    ports_checked_at: str | None = None
     is_new: bool = False
     online: bool = False
 
     @property
     def display_name(self) -> str:
         return self.alias or self.hostname or "Sin nombre"
+
+    @property
+    def device_type(self) -> str:
+        return self.user_type or self.auto_type or "desconocido"
+
+    @property
+    def private_mac(self) -> bool:
+        return oui.is_private_mac(self.mac)
+
+
+@dataclass
+class Event:
+    at: str
+    kind: str
+    key: str
+    name: str
+    ip: str | None = None
+    device_type: str = "desconocido"
+
+
+@dataclass
+class ScanResult:
+    devices: list[StoredDevice]
+    new: list[StoredDevice] = field(default_factory=list)
 
 
 def _now() -> str:
@@ -71,15 +129,39 @@ class Store:
         self.path = Path(path) if path else default_path()
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
-        self.conn.executescript(SCHEMA)
+        self._migrate()
 
     def close(self) -> None:
         self.conn.close()
 
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(devices)")}
+        if cols and "auto_type" not in cols:
+            # Versión 0.0.1: la clave primaria era solo la MAC. La pasamos a (MAC, red).
+            with self.conn:
+                self.conn.execute("ALTER TABLE devices RENAME TO devices_v1")
+                self.conn.executescript(SCHEMA)
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO devices(key, network, mac, ip, hostname, vendor, alias, known, "
+                    "first_seen, last_seen, is_self, is_gateway) "
+                    "SELECT key, network, mac, ip, hostname, vendor, alias, known, first_seen, last_seen, "
+                    "alias='Este equipo', alias='Router' FROM devices_v1"
+                )
+                self.conn.execute("DROP TABLE devices_v1")
+                for r in self.conn.execute("SELECT * FROM devices").fetchall():
+                    self.conn.execute(
+                        "UPDATE devices SET auto_type=? WHERE key=? AND network=?",
+                        (classify(r["vendor"], r["hostname"], r["mac"], None,
+                                  bool(r["is_gateway"]), bool(r["is_self"])), r["key"], r["network"]),
+                    )
+        else:
+            self.conn.executescript(SCHEMA)
+        self.set_setting("schema_version", str(SCHEMA_VERSION))
+
     # --- ajustes -------------------------------------------------------------
-    def get_setting(self, key: str) -> str | None:
+    def get_setting(self, key: str, default: str | None = None) -> str | None:
         row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
-        return row["value"] if row else None
+        return row["value"] if row else default
 
     def set_setting(self, key: str, value: str) -> None:
         with self.conn:
@@ -90,6 +172,25 @@ class Store:
             )
 
     # --- escaneos ------------------------------------------------------------
+    def _merge_private(self, network: str, d: Device) -> bool:
+        """Un móvil puede cambiar de MAC privada. Si ya conocemos uno con el mismo nombre
+        y también con MAC privada, es el mismo aparato: actualizamos su MAC en lugar de
+        darlo por nuevo."""
+        if not (d.private_mac and d.hostname):
+            return False
+        row = self.conn.execute(
+            "SELECT key, mac FROM devices WHERE network=? AND LOWER(hostname)=LOWER(?) AND key<>?",
+            (network, d.hostname, d.key),
+        ).fetchone()
+        if not row or not oui.is_private_mac(row["mac"]):
+            return False
+        self.conn.execute(
+            "UPDATE devices SET key=?, mac=? WHERE key=? AND network=?",
+            (d.key, d.mac, row["key"], network),
+        )
+        self.conn.execute("UPDATE events SET key=? WHERE key=? AND network=?", (d.key, row["key"], network))
+        return True
+
     def record_scan(self, network: str, devices: list[Device]) -> list[StoredDevice]:
         """Guarda el resultado de un escaneo y devuelve los dispositivos con la marca de 'nuevo'.
 
@@ -97,37 +198,62 @@ class Store:
         de una red no marca nada como nuevo: todo lo que hay es el punto de partida.
         """
         now = _now()
-        first_scan = self.conn.execute(
-            "SELECT COUNT(*) FROM scans WHERE network=?", (network,)
-        ).fetchone()[0] == 0
+        prev = self.conn.execute(
+            "SELECT id FROM scans WHERE network=? ORDER BY id DESC LIMIT 1", (network,)
+        ).fetchone()
+        first_scan = prev is None
+        prev_online = set() if first_scan else {
+            r["key"] for r in self.conn.execute("SELECT key FROM scan_devices WHERE scan_id=?", (prev["id"],))
+        }
         new_keys: set[str] = set()
         with self.conn:
             for d in devices:
                 exists = self.conn.execute(
-                    "SELECT 1 FROM devices WHERE key=? AND network=?", (d.key, network)
+                    "SELECT open_ports FROM devices WHERE key=? AND network=?", (d.key, network)
                 ).fetchone()
+                if not exists and self._merge_private(network, d):
+                    exists = self.conn.execute(
+                        "SELECT open_ports FROM devices WHERE key=? AND network=?", (d.key, network)
+                    ).fetchone()
                 if exists:
+                    ports = json.loads(exists["open_ports"]) if exists["open_ports"] else None
+                    auto = classify(d.vendor, d.hostname, d.mac, ports, d.is_gateway, d.is_self)
                     self.conn.execute(
-                        "UPDATE devices SET ip=?, mac=?, hostname=COALESCE(?, hostname), vendor=?, last_seen=? "
-                        "WHERE key=? AND network=?",
-                        (d.ip, d.mac, d.hostname, d.vendor, now, d.key, network),
+                        "UPDATE devices SET ip=?, mac=?, hostname=COALESCE(?, hostname), vendor=?, last_seen=?, "
+                        "is_gateway=?, is_self=?, auto_type=? WHERE key=? AND network=?",
+                        (d.ip, d.mac, d.hostname, d.vendor, now, int(d.is_gateway), int(d.is_self),
+                         auto, d.key, network),
                     )
                 else:
                     known = 1 if (first_scan or d.is_self) else 0
                     self.conn.execute(
-                        "INSERT INTO devices(key, network, mac, ip, hostname, vendor, alias, known, first_seen, last_seen) "
-                        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        "INSERT INTO devices(key, network, mac, ip, hostname, vendor, alias, known, first_seen, "
+                        "last_seen, is_gateway, is_self, auto_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (d.key, network, d.mac, d.ip, d.hostname, d.vendor,
                          "Este equipo" if d.is_self else ("Router" if d.is_gateway else None),
-                         known, now, now),
+                         known, now, now, int(d.is_gateway), int(d.is_self), d.auto_type),
                     )
                     if not first_scan and not d.is_self:
                         new_keys.add(d.key)
-            self.conn.execute(
+
+            cur = self.conn.execute(
                 "INSERT INTO scans(network, at, device_count, new_count) VALUES(?,?,?,?)",
                 (network, now, len(devices), len(new_keys)),
             )
-        online = {d.key for d in devices}
+            online = {d.key for d in devices}
+            self.conn.executemany(
+                "INSERT OR IGNORE INTO scan_devices(scan_id, key) VALUES(?, ?)",
+                [(cur.lastrowid, k) for k in online],
+            )
+            if not first_scan:
+                events = [(network, now, k, NEW) for k in new_keys]
+                if prev_online:  # los escaneos de la 0.0.1 no guardaban quién estaba
+                    events += [(network, now, k, JOINED) for k in online - prev_online - new_keys]
+                    events += [(network, now, k, LEFT) for k in prev_online - online]
+                self.conn.executemany(
+                    "INSERT INTO events(network, at, key, kind) VALUES(?,?,?,?)", events
+                )
+
         result = [s for s in self.devices(network) if s.key in online]
         for s in result:
             s.online = True
@@ -139,6 +265,20 @@ class Store:
             "SELECT * FROM scans WHERE network=? ORDER BY id DESC LIMIT 1", (network,)
         ).fetchone()
 
+    def events(self, network: str, limit: int = 200) -> list[Event]:
+        rows = self.conn.execute(
+            "SELECT e.at, e.kind, e.key, d.alias, d.hostname, d.ip, d.user_type, d.auto_type "
+            "FROM events e LEFT JOIN devices d ON d.key=e.key AND d.network=e.network "
+            "WHERE e.network=? ORDER BY e.id DESC LIMIT ?",
+            (network, limit),
+        ).fetchall()
+        return [
+            Event(at=r["at"], kind=r["kind"], key=r["key"],
+                  name=r["alias"] or r["hostname"] or "Sin nombre", ip=r["ip"],
+                  device_type=r["user_type"] or r["auto_type"] or "desconocido")
+            for r in rows
+        ]
+
     # --- dispositivos --------------------------------------------------------
     def devices(self, network: str) -> list[StoredDevice]:
         rows = self.conn.execute(
@@ -149,45 +289,62 @@ class Store:
                 key=r["key"], network=r["network"], mac=r["mac"], ip=r["ip"],
                 hostname=r["hostname"], vendor=r["vendor"], alias=r["alias"],
                 known=bool(r["known"]), first_seen=r["first_seen"], last_seen=r["last_seen"],
+                is_gateway=bool(r["is_gateway"]), is_self=bool(r["is_self"]),
+                auto_type=r["auto_type"], user_type=r["user_type"],
+                open_ports=json.loads(r["open_ports"]) if r["open_ports"] else None,
+                ports_checked_at=r["ports_checked_at"],
             )
             for r in rows
         ]
+
+    def device(self, network: str, ident: str) -> StoredDevice | None:
+        key = self._find_key(network, ident)
+        return next((d for d in self.devices(network) if d.key == key), None) if key else None
 
     def _find_key(self, network: str, ident: str) -> str | None:
         """Busca un dispositivo por MAC o por IP."""
         ident = ident.strip().upper().replace("-", ":")
         row = self.conn.execute(
-            "SELECT key FROM devices WHERE network=? AND (UPPER(mac)=? OR ip=? OR key=?)",
+            "SELECT key FROM devices WHERE network=? AND (UPPER(mac)=? OR ip=? OR key=?) "
+            "ORDER BY last_seen DESC",
             (network, ident, ident.lower(), ident),
         ).fetchone()
         return row["key"] if row else None
 
-    def rename(self, network: str, ident: str, alias: str) -> bool:
+    def _update(self, network: str, ident: str, sql: str, *values) -> bool:
         key = self._find_key(network, ident)
         if not key:
             return False
         with self.conn:
-            self.conn.execute(
-                "UPDATE devices SET alias=? WHERE key=? AND network=?", (alias or None, key, network)
-            )
+            self.conn.execute(f"UPDATE devices SET {sql} WHERE key=? AND network=?", (*values, key, network))
         return True
 
+    def rename(self, network: str, ident: str, alias: str) -> bool:
+        return self._update(network, ident, "alias=?", alias or None)
+
     def set_known(self, network: str, ident: str, known: bool = True) -> bool:
-        key = self._find_key(network, ident)
-        if not key:
+        return self._update(network, ident, "known=?", int(known))
+
+    def set_type(self, network: str, ident: str, type_id: str | None) -> bool:
+        """Tipo elegido por el usuario (None = volver al automático)."""
+        return self._update(network, ident, "user_type=?", type_id)
+
+    def set_ports(self, network: str, ident: str, ports: list[int]) -> bool:
+        d = self.device(network, ident)
+        if not d:
             return False
-        with self.conn:
-            self.conn.execute(
-                "UPDATE devices SET known=? WHERE key=? AND network=?", (int(known), key, network)
-            )
-        return True
+        auto = classify(d.vendor, d.hostname, d.mac, ports, d.is_gateway, d.is_self)
+        return self._update(network, ident, "open_ports=?, ports_checked_at=?, auto_type=?",
+                            json.dumps(sorted(ports)), _now(), auto)
 
     def export_csv(self, network: str, path: Path | str) -> int:
         devs = self.devices(network)
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
-            w.writerow(["Nombre", "IP", "MAC", "Fabricante", "Conocido", "Visto por primera vez", "Visto por última vez"])
+            w.writerow(["Nombre", "Tipo", "IP", "MAC", "Fabricante", "Conocido",
+                        "Puertos abiertos", "Visto por primera vez", "Visto por última vez"])
             for d in devs:
-                w.writerow([d.display_name, d.ip, d.mac or "", d.vendor or "",
-                            "Sí" if d.known else "No", d.first_seen, d.last_seen])
+                ports = ", ".join(map(str, d.open_ports)) if d.open_ports is not None else ""
+                w.writerow([d.display_name, type_label(d.device_type), d.ip, d.mac or "", d.vendor or "",
+                            "Sí" if d.known else "No", ports, d.first_seen, d.last_seen])
         return len(devs)

@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from wifiquien import APP_NAME, __version__, oui
+from wifiquien import APP_NAME, __version__, classify, oui, router_check
 from wifiquien.db import Store
 from wifiquien.net import detect
 from wifiquien.ports import explain
@@ -68,8 +68,9 @@ def cmd_scan(args: argparse.Namespace, store: Store) -> int:
     rows = []
     for d in sorted(stored, key=lambda s: tuple(int(p) for p in (s.ip or "0.0.0.0").split("."))):
         estado = "NUEVO" if d.is_new else ("Conocido" if d.known else "Desconocido")
-        rows.append([d.ip or "", d.display_name, d.vendor or "", d.mac or "", estado])
-    print(_table(rows, ["IP", "Nombre", "Fabricante", "MAC", "Estado"]))
+        rows.append([d.ip or "", classify.label(d.device_type), d.display_name, d.vendor or "",
+                     d.mac or "", estado])
+    print(_table(rows, ["IP", "Tipo", "Nombre", "Fabricante", "MAC", "Estado"]))
     if new:
         print("\nSi no reconoces un aparato nuevo, cambia la contraseña del wifi.")
         print("Para marcarlo como tuyo: wifiquien known <IP o MAC>")
@@ -85,9 +86,9 @@ def cmd_devices(args: argparse.Namespace, store: Store) -> int:
     if not devs:
         print("Todavía no hay dispositivos guardados. Ejecuta `wifiquien scan`.")
         return 0
-    rows = [[d.ip or "", d.display_name, d.vendor or "", d.mac or "",
+    rows = [[d.ip or "", classify.label(d.device_type), d.display_name, d.vendor or "", d.mac or "",
              "Sí" if d.known else "No", d.last_seen] for d in devs]
-    print(_table(rows, ["IP", "Nombre", "Fabricante", "MAC", "Conocido", "Visto"]))
+    print(_table(rows, ["IP", "Tipo", "Nombre", "Fabricante", "MAC", "Conocido", "Visto"]))
     return 0
 
 
@@ -120,6 +121,7 @@ def cmd_ports(args: argparse.Namespace, store: Store) -> int:
         return 1
     print(f"Revisando puertos comunes de {args.ip}...")
     open_ports = scan_ports(args.ip)
+    store.set_ports(str(local.network), args.ip, open_ports)
     if not open_ports:
         print("No hay puertos comunes abiertos. Bien.")
         return 0
@@ -143,11 +145,38 @@ def cmd_update_oui(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def cmd_router(args: argparse.Namespace, store: Store) -> int:
+    local = detect()
+    print("Revisando tu router (sin tocar nada)...\n")
+    facts = router_check.gather(local.ip)
+    if not facts.gateway:
+        print("No encuentro tu router.")
+        return 1
+    store.set_ports(str(local.network), facts.gateway, facts.open_ports)
+    marks = {"ok": "[ BIEN ]", "ojo": "[REVISA]", "riesgo": "[RIESGO]", "manual": "[ TÚ   ]"}
+    for c in router_check.run_checks(facts):
+        print(f"{marks[c.status]} {c.title}: {c.detail}")
+        if c.fix:
+            print(f"          → {c.fix}")
+    return 0
+
+
+def cmd_history(args: argparse.Namespace, store: Store) -> int:
+    events = store.events(_network(store), limit=args.limit)
+    if not events:
+        print("Todavía no hay cambios. Aparecerán a partir del segundo escaneo.")
+        return 0
+    text = {"nuevo": "NUEVO", "entra": "entra", "sale": "sale"}
+    rows = [[e.at.replace("T", " ")[:16], text.get(e.kind, e.kind), e.name, e.ip or ""] for e in events]
+    print(_table(rows, ["Cuándo", "Qué", "Aparato", "IP"]))
+    return 0
+
+
 def cmd_gui(args: argparse.Namespace, store: Store) -> int:
     store.close()
     from wifiquien.gui import main as gui_main
 
-    return gui_main()
+    return gui_main(minimized=args.minimized)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -181,7 +210,13 @@ def build_parser() -> argparse.ArgumentParser:
     e.set_defaults(func=cmd_export)
 
     sub.add_parser("update-oui", help="Descarga la base de fabricantes del IEEE").set_defaults(func=cmd_update_oui)
-    sub.add_parser("gui", help="Abre la ventana").set_defaults(func=cmd_gui)
+    sub.add_parser("router", help="Revisa la seguridad de tu router").set_defaults(func=cmd_router)
+    h = sub.add_parser("history", help="Historial de aparatos que entran y salen")
+    h.add_argument("--limit", type=int, default=30)
+    h.set_defaults(func=cmd_history)
+    g = sub.add_parser("gui", help="Abre la ventana")
+    g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
+    g.set_defaults(func=cmd_gui)
     return p
 
 

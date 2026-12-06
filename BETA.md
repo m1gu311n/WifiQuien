@@ -1,4 +1,4 @@
-# Beta cerrada de WifiQuién 0.0.1
+# Beta cerrada de WifiQuién 0.1.0
 
 Gracias por probarla. Son dos semanas y nos ayudas muchísimo.
 
@@ -30,7 +30,10 @@ py -m wifiquien gui
 2. **Pon nombre** a tus dispositivos (doble clic → Renombrar).
 3. **Vuelve a escanear otro día.** Si se ha conectado algo nuevo (la tele, el móvil de una visita), ¿sale como «Nuevo»?
 4. **Revisa los puertos** del router y de algún otro aparato. ¿Se entiende la explicación?
-5. **Prueba en clase** (con permiso del profesor) y en otra red que sea tuya.
+5. **Revisa tu router** (pestaña «Revisión del router»). ¿Entiendes qué tienes que arreglar?
+6. **Activa los avisos** en Ajustes, cierra la ventana y espera a que alguien se conecte. ¿Te llega la notificación?
+7. **Haz las fichas de Aprender** y prueba los comandos. ¿Coinciden con lo que ves?
+8. **Prueba en clase** (con permiso del profesor) y en otra red que sea tuya.
 
 ## Contarnos qué pasa
 

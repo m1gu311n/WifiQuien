@@ -1,38 +1,53 @@
-# WifiQuién 0.0.1 (beta)
+# WifiQuién 0.1.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
 WifiQuién escanea **solo la red a la que está conectado tu equipo**, enseña cada
-dispositivo con su fabricante y te avisa cuando aparece uno nuevo. Todo se guarda
-en tu ordenador (SQLite); no hay servidor ni telemetría.
+dispositivo con su tipo y fabricante, te avisa cuando aparece uno nuevo, revisa la
+seguridad de tu router y te enseña cómo funciona tu red. Todo se guarda en tu
+ordenador (SQLite); no hay servidor ni telemetría.
 
 > Úsalo solo en redes tuyas o con permiso de su dueño. Es una herramienta para mirar, no para entrar.
 
-## Qué hace la 0.0.1
+¿Solo quieres usarlo? Lee [Leeme.txt](Leeme.txt).
 
+## Qué hace
+
+**Dispositivos**
 - Detecta tu red local sola (nunca acepta rangos de IP ajenos).
 - Barrido de ping en paralelo + tabla ARP del sistema, sin permisos de administrador.
 - Fabricante por la base OUI del IEEE y aviso de «MAC privada» en móviles.
-- Nombre del equipo por mDNS, NetBIOS y DNS inverso.
-- Reconoce todas las IPs de tu propio equipo (por ejemplo wifi y cable a la vez).
-- Marca los dispositivos nuevos desde el escaneo anterior.
-- Renombrar y marcar como conocido.
-- Puertos comunes bajo demanda, explicados en español.
+- Nombre por mDNS, NetBIOS y DNS inverso.
+- **Tipo de aparato con icono** (router, ordenador, móvil, tele, consola, impresora, altavoz,
+  cámara, NAS, domótica), deducido del fabricante, el nombre y los puertos. Se puede corregir a mano.
+- Reconoce todas las IPs de tu propio equipo (wifi y cable a la vez).
+- Renombrar, marcar como conocido, puertos comunes bajo demanda explicados en español.
 - Exportar a CSV (separado por `;`, se abre bien en Excel).
+
+**Alertas** (nuevo en 0.1.0)
+- Historial de aparatos nuevos, que entran y que se van.
+- Avisos en segundo plano: WifiQuién se queda en la bandeja del sistema, escanea cada
+  5, 15, 30 o 60 minutos y lanza una notificación cuando entra un aparato nuevo.
+- Opción de abrirse al iniciar Windows.
+- Los móviles que cambian de MAC privada pero mantienen el nombre no dan falsas alertas.
+
+**Revisión del router** (nuevo en 0.1.0)
+- Comprobaciones automáticas: cifrado del wifi (WPA/WPA2/WPA3), nombre de wifi de fábrica,
+  Telnet, FTP, panel web sin cifrar, UPnP y gestión remota de la operadora.
+- Checklist guiado para lo que no se puede ver desde fuera: contraseña del panel, WPS,
+  firmware y red de invitados. Nunca prueba contraseñas ni cambia nada.
+
+**Aprender** (nuevo en 0.1.0)
+- 9 fichas para SMR/ASIR con tu propia red como ejemplo: IP y subred, puerta de enlace,
+  ARP, MAC y OUI, MAC privada, DHCP, puertos, DNS/mDNS/NetBIOS y ping/ICMP.
+- Cada ficha propone un comando para comprobarlo tú.
 
 ## Probarlo (Windows o Linux, Python 3.10+)
 
 ```powershell
-cd wifiquien
-py -m wifiquien update-oui      # una vez: descarga la base de fabricantes (unos MB)
-py -m wifiquien scan            # escanea tu red
-```
-
-Para la ventana:
-
-```powershell
 py -m pip install PySide6
-py -m wifiquien gui
+py -m wifiquien update-oui      # una vez: descarga la base de fabricantes
+py -m wifiquien gui             # la ventana
 ```
 
 ## Crear el .exe (Windows)
@@ -51,12 +66,14 @@ lo bloquean. Para la beta, ver [BETA.md](BETA.md).
 | --- | --- |
 | `scan` | Escanea la red (es el comando por defecto). `--json` para salida JSON |
 | `devices` | Lista los dispositivos guardados de esta red |
+| `history` | Historial de aparatos nuevos, que entran y que salen |
+| `router` | Revisa la seguridad de tu router |
 | `rename <IP o MAC> <nombre>` | Pone nombre a un dispositivo |
 | `known <IP o MAC>` | Lo marca como conocido (`--unset` para lo contrario) |
 | `ports <IP>` | Revisa los puertos comunes de un equipo de tu red |
 | `export <archivo.csv>` | Exporta los dispositivos |
 | `update-oui` | Descarga la base de fabricantes del IEEE |
-| `gui` | Abre la ventana (necesita PySide6) |
+| `gui` | Abre la ventana (`--minimized` para arrancar en la bandeja) |
 
 ## Cómo funciona «nuevo»
 
@@ -73,19 +90,23 @@ py -m unittest discover -s tests -v
 
 ```
 wifiquien/
-  net.py      detecta la red local (IP, máscara, MAC propia)
-  scanner.py  ping, ARP y puertos
-  names.py    nombres por mDNS y NetBIOS
-  paths.py    carpeta de datos del usuario
-  oui.py      fabricantes y MAC privadas
-  ports.py    puertos comunes explicados en español
-  db.py       SQLite: dispositivos, escaneos y ajustes
-  cli.py      línea de comandos
-  gui.py      ventana PySide6
+  net.py           detecta la red local (IP, máscara, MAC propia)
+  scanner.py       ping, ARP y puertos
+  names.py         nombres por mDNS y NetBIOS
+  classify.py      tipo de aparato e icono
+  oui.py           fabricantes y MAC privadas
+  ports.py         puertos comunes explicados en español
+  router_check.py  revisión del router
+  learn.py         fichas del modo Aprender
+  db.py            SQLite: dispositivos, escaneos, historial y ajustes
+  startup.py       abrir al iniciar Windows
+  paths.py         carpeta de datos del usuario
+  cli.py           línea de comandos
+  gui.py           ventana PySide6 con pestañas y bandeja del sistema
+packaging/         .exe, icono y lanzador
 ```
 
-Datos locales: `%LOCALAPPDATA%\WifiQuien\wifiquien.db` en Windows y
-`~/.local/share/wifiquien/wifiquien.db` en Linux.
+Datos locales: `%LOCALAPPDATA%\WifiQuien\` en Windows y `~/.local/share/wifiquien/` en Linux.
 
 ## Licencia
 
