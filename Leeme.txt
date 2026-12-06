@@ -1,0 +1,183 @@
+==============================================================
+  WifiQuién 0.0.1 (beta)
+  Mira quién está en tu wifi / See who is on your wifi
+==============================================================
+
+  ESPAÑOL ..... más abajo
+  ENGLISH ..... further down
+
+
+==============================================================
+  ESPAÑOL
+==============================================================
+
+¿QUÉ ES?
+  Un programa que te dice qué aparatos están conectados a tu
+  wifi (móviles, tele, consola, impresora...) y te avisa si
+  aparece uno nuevo que no conoces.
+
+  Solo mira TU red. Úsalo solo en redes tuyas o con permiso
+  de su dueño.
+
+
+--------------------------------------------------------------
+  FORMA 1: EL .EXE (la más fácil)
+--------------------------------------------------------------
+
+  1. Abre esta carpeta (WifiQuién).
+  2. Haz DOBLE CLIC en  WifiQuien.exe
+  3. Espera unos segundos. Se abre una ventana y empieza a
+     buscar aparatos solo. No tienes que tocar nada.
+
+  ¿Sale una pantalla azul que dice "Windows protegió su PC"?
+     -> Pulsa "Más información".
+     -> Pulsa "Ejecutar de todas formas".
+     Es normal: el programa es nuevo y aún no está firmado.
+
+  ¿Sale "Una directiva de Control de aplicaciones bloqueó
+  este archivo"?
+     -> Tu Windows no deja abrir programas nuevos sin firmar.
+     -> NO desactives esa protección.
+     -> Usa la FORMA 2.
+
+
+--------------------------------------------------------------
+  FORMA 2: CON PYTHON (si el .exe no se abre)
+--------------------------------------------------------------
+
+  Solo se hace UNA vez:
+
+  1. Entra en  https://www.python.org/downloads/  pulsa el
+     botón amarillo "Download Python", abre lo descargado y
+     pulsa "Install Now".
+  2. Pulsa la tecla Windows, escribe  PowerShell  y ábrelo.
+  3. Copia esta línea, pégala (clic derecho) y pulsa Enter:
+
+        py -m pip install PySide6
+
+  4. Espera a que termine (un par de minutos).
+
+  Para abrir WifiQuién, cada vez:
+
+  - Si tienes el acceso directo "WifiQuién" en el escritorio,
+    haz DOBLE CLIC en él. Ya está.
+
+  - Si no, abre PowerShell, pega esto y pulsa Enter:
+
+        cd "$HOME\Desktop\WifiQuién"; py -m wifiquien gui
+
+
+--------------------------------------------------------------
+  CÓMO SE USA
+--------------------------------------------------------------
+
+  - Arriba sale en grande cuántos aparatos hay.
+  - Pulsa "Escanear ahora" para volver a buscar.
+  - DOBLE CLIC en un aparato para:
+        * ponerle nombre ("Tele del salón"),
+        * marcarlo como conocido,
+        * "Revisar puertos": te explica qué tiene abierto.
+  - Si sale algo en ROJO como "Nuevo" y no sabes qué es:
+    cambia la contraseña de tu wifi.
+  - "Exportar CSV" guarda la lista para abrirla en Excel.
+
+  La primera vez, todo lo que hay se da por conocido.
+  A partir de la segunda, lo que aparezca nuevo sale en rojo.
+
+
+--------------------------------------------------------------
+  ¿ALGO NO FUNCIONA?
+--------------------------------------------------------------
+
+  Cuéntanoslo: qué hiciste, qué pasó y una captura.
+  Lee también BETA.md.
+
+
+
+==============================================================
+  ENGLISH
+==============================================================
+
+WHAT IS IT?
+  A program that shows which devices are connected to your
+  wifi (phones, TV, console, printer...) and warns you when a
+  new one you don't know shows up.
+
+  It only looks at YOUR network. Only use it on networks you
+  own or have permission to scan.
+
+
+--------------------------------------------------------------
+  OPTION 1: THE .EXE (easiest)
+--------------------------------------------------------------
+
+  1. Open this folder (WifiQuién).
+  2. DOUBLE-CLICK  WifiQuien.exe
+  3. Wait a few seconds. A window opens and starts looking
+     for devices on its own. You don't have to touch anything.
+
+  A blue screen says "Windows protected your PC"?
+     -> Click "More info".
+     -> Click "Run anyway".
+     This is normal: the program is new and not signed yet.
+
+  It says "An Application Control policy has blocked this
+  file"?
+     -> Your Windows won't open new unsigned programs.
+     -> Do NOT turn that protection off.
+     -> Use OPTION 2.
+
+
+--------------------------------------------------------------
+  OPTION 2: WITH PYTHON (if the .exe won't open)
+--------------------------------------------------------------
+
+  You only do this ONCE:
+
+  1. Go to  https://www.python.org/downloads/  click the
+     yellow "Download Python" button, open the file and
+     click "Install Now".
+  2. Press the Windows key, type  PowerShell  and open it.
+  3. Copy this line, paste it (right-click) and press Enter:
+
+        py -m pip install PySide6
+
+  4. Wait until it finishes (a couple of minutes).
+
+  To open WifiQuién, every time:
+
+  - If you have the "WifiQuién" shortcut on your desktop,
+    DOUBLE-CLICK it. That's it.
+
+  - If not, open PowerShell, paste this and press Enter:
+
+        cd "$HOME\Desktop\WifiQuién"; py -m wifiquien gui
+
+
+--------------------------------------------------------------
+  HOW TO USE IT
+--------------------------------------------------------------
+
+  - The big text at the top tells you how many devices there are.
+  - Click "Escanear ahora" (Scan now) to search again.
+  - DOUBLE-CLICK a device to:
+        * give it a name ("Living room TV"),
+        * mark it as known,
+        * "Revisar puertos" (Check ports): explains what it
+          has open.
+  - If something shows up in RED as "Nuevo" (New) and you
+    don't know what it is: change your wifi password.
+  - "Exportar CSV" saves the list so you can open it in Excel.
+
+  The first time, everything on the network counts as known.
+  From the second scan on, anything new shows up in red.
+
+  Note: for now the program itself is only in Spanish.
+
+
+--------------------------------------------------------------
+  SOMETHING NOT WORKING?
+--------------------------------------------------------------
+
+  Tell us: what you did, what happened, and a screenshot.
+  Also read BETA.md.

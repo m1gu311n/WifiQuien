@@ -21,4 +21,4 @@ wifiquien = "wifiquien.cli:main"
 include = ["wifiquien*"]
 
 [tool.setuptools.package-data]
-wifiquien = ["data/*.csv"]
+wifiquien = ["data/*.csv", "data/*.png"]

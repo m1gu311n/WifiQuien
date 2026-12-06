@@ -22,7 +22,9 @@ $exclude = @(
 
 py -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name WifiQuien `
+    --icon packaging\wifiquien.ico `
     --add-data "wifiquien\data\oui.csv;wifiquien\data" `
+    --add-data "wifiquien\data\wifiquien.png;wifiquien\data" `
     @exclude `
     packaging\wifiquien_gui.py
 

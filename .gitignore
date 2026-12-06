@@ -5,6 +5,8 @@ build/
 dist/
 *.egg-info/
 *.spec
+/WifiQuien.exe
+packaging/wifiquien.png
 captura*.png
 .venv/
 wifiquien/data/oui.csv
