@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=WifiQuién
+GenericName=Escáner de red
+GenericName[en]=Network scanner
+Comment=Mira quién está en tu wifi
+Comment[en]=See who is on your Wi-Fi
+Exec=wifiquien
+Icon=wifiquien
+Terminal=false
+Categories=Network;Monitor;Education;Utility;
+Keywords=wifi;red;network;scanner;dispositivos;router;
+StartupNotify=true

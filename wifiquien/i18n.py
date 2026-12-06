@@ -66,6 +66,11 @@ EN: dict[str, str] = {
 }
 
 
+from wifiquien.i18n_en import EN_UI  # noqa: E402
+
+EN.update(EN_UI)
+
+
 def set_language(lang: str) -> None:
     global _lang
     _lang = "en" if str(lang).lower().startswith("en") else "es"

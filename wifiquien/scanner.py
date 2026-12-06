@@ -65,6 +65,30 @@ def ping(ip: str, timeout_ms: int = 600) -> bool:
     return "ttl=" in out.lower()
 
 
+_PING_TIME = re.compile(r"(?:time|tiempo)\s*([=<])\s*(\d+(?:[.,]\d+)?)\s*ms", re.I)
+
+
+def parse_ping_ms(output: str) -> float | None:
+    """Saca el tiempo de respuesta en milisegundos de la salida de ping (español o inglés)."""
+    if "ttl=" not in output.lower():
+        return None
+    m = _PING_TIME.search(output)
+    if not m:
+        return None
+    value = float(m.group(2).replace(",", "."))
+    return value / 2 if m.group(1) == "<" else value
+
+
+def ping_ms(ip: str, timeout_ms: int = 1000) -> float | None:
+    """Como ping(), pero devuelve la latencia en ms (o None si no responde)."""
+    if IS_WINDOWS:
+        out = run(["ping", "-n", "1", "-w", str(timeout_ms), ip], timeout=timeout_ms / 1000 + 3)
+    else:
+        secs = max(1, round(timeout_ms / 1000))
+        out = run(["ping", "-c", "1", "-W", str(secs), ip], timeout=secs + 3)
+    return parse_ping_ms(out)
+
+
 def ping_sweep(hosts: list[str], progress: ProgressFn | None = None, workers: int = 96) -> set[str]:
     alive: set[str] = set()
     done = 0

@@ -1,0 +1,660 @@
+"""Ventana principal: barra lateral, barra superior con el estado y las páginas."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import (
+    QApplication, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
+    QProgressBar, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+)
+
+from wifiquien import (
+    APP_NAME, __version__, classify, i18n, ipv6, learn, monitor, oui, report, router_check, security,
+    upnp, wifi_quality,
+)
+from wifiquien.cli import NOTICE
+from wifiquien.db import Store, StoredDevice
+from wifiquien.i18n import t
+from wifiquien.net import LocalNetwork, detect
+from wifiquien.router_info import RouterInfo
+from wifiquien.scanner import scan
+from wifiquien.ui import theme
+from wifiquien.ui.common import button, ip_key, label, run_in_thread, wait_all_threads
+from wifiquien.ui.dialogs import DeviceDialog
+from wifiquien.ui.pages_conn import ConnectionPage, WifiPage
+from wifiquien.ui.pages_home import HomePage
+from wifiquien.ui.pages_learn import LearnPage
+from wifiquien.ui.pages_net import DevicesPage, HistoryPage, MapPage, PresencePage
+from wifiquien.ui.pages_sec import RouterPage, SecurityPage
+from wifiquien.ui.pages_settings import SettingsPage
+
+ICON_FILE = Path(__file__).resolve().parent.parent / "data" / "wifiquien.png"
+
+NAV = [
+    ("section", "MI RED"),
+    ("home", "🏠", "Inicio"),
+    ("devices", "💻", "Dispositivos"),
+    ("map", "🗺️", "Mapa de la red"),
+    ("history", "🕒", "Historial"),
+    ("presence", "👥", "Presencia"),
+    ("section", "CONEXIÓN"),
+    ("wifi", "📶", "Calidad del wifi"),
+    ("connection", "⚡", "Velocidad y cortes"),
+    ("section", "SEGURIDAD"),
+    ("security", "🛡️", "Seguridad"),
+    ("router", "📡", "Router"),
+    ("section", "APRENDER"),
+    ("learn", "🎓", "Aprender"),
+    ("section", ""),
+    ("settings", "⚙️", "Ajustes"),
+]
+
+MONITOR_EVERY_MS = 60_000
+
+
+def _scan_job(progress=None):
+    local = detect()
+    found = scan(local, progress=progress)
+    try:
+        v6 = ipv6.gather(wake=True)
+    except Exception:  # noqa: BLE001
+        v6 = None
+    return local, found, v6
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, minimized: bool = False) -> None:
+        super().__init__()
+        self.store = Store()
+        i18n.set_language(self.store.get_setting("language", "es"))
+        self.local: LocalNetwork | None = None
+        self.devices: list[StoredDevice] = []
+        self.scanning = False
+        self.wifi_status: wifi_quality.WifiStatus | None = None
+        self.conn_state: monitor.ConnState | None = None
+        self.last_speed = None
+        self.router_facts: router_check.RouterFacts | None = None
+        self.router_checks: list[router_check.Check] | None = None
+        self.router_info: RouterInfo | None = None
+        self.ipv6_info: ipv6.Ipv6Info | None = None
+        self.dhcp_result: tuple[str, str] | None = None
+        self.dhcp_offers = []
+        self.dns_items: list[tuple[str, str]] | None = None
+        self.dns_servers: list[str] = []
+        self.upnp_mappings = None
+        self.upnp_error: str | None = None
+        self._quitting = False
+        self._start_minimized = minimized
+        self._mon_busy = False
+        self._load_router_cache()
+
+        self.setWindowTitle(f"{APP_NAME} {__version__}")
+        self.resize(1240, 800)
+        self.setMinimumSize(980, 640)
+        if ICON_FILE.exists():
+            self.setWindowIcon(QIcon(str(ICON_FILE)))
+
+        root = QWidget()
+        root_l = QHBoxLayout(root)
+        root_l.setContentsMargins(0, 0, 0, 0)
+        root_l.setSpacing(0)
+        root_l.addWidget(self._build_sidebar())
+
+        content = QWidget()
+        content.setObjectName("content")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self._build_topbar())
+        self.stack = QStackedWidget()
+        cl.addWidget(self.stack, 1)
+        root_l.addWidget(content, 1)
+        self.setCentralWidget(root)
+
+        self.pages = {
+            "home": HomePage(self), "devices": DevicesPage(self), "map": MapPage(self),
+            "history": HistoryPage(self), "presence": PresencePage(self), "wifi": WifiPage(self),
+            "connection": ConnectionPage(self), "security": SecurityPage(self), "router": RouterPage(self),
+            "learn": LearnPage(self), "settings": SettingsPage(self),
+        }
+        for page in self.pages.values():
+            self.stack.addWidget(page)
+        self.nav.setCurrentRow(self._nav_rows["home"])
+
+        self.scan_timer = QTimer(self)
+        self.scan_timer.timeout.connect(lambda: self.start_scan(background=True))
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.timeout.connect(self._monitor_tick)
+        self._setup_tray()
+        self.apply_alert_settings()
+        self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
+        self.refresh_all()
+
+    # ------------------------------------------------------------ construcción
+    def _build_sidebar(self) -> QWidget:
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(232)
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 18, 0, 14)
+        lay.setSpacing(0)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(20, 0, 16, 10)
+        logo = label("📶")
+        logo.setStyleSheet("font-size:20pt;")
+        brand.addWidget(logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label(APP_NAME, "brand"))
+        names.addWidget(label(f"v{__version__} beta", "brandSub"))
+        brand.addLayout(names, 1)
+        lay.addLayout(brand)
+
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.setFocusPolicy(Qt.NoFocus)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._nav_rows: dict[str, int] = {}
+        self._nav_items: dict[str, QListWidgetItem] = {}
+        for entry in NAV:
+            if entry[0] == "section":
+                it = QListWidgetItem(t(entry[1]).upper() if entry[1] else "")
+                it.setFlags(Qt.NoItemFlags)
+                it.setData(Qt.UserRole, None)
+                it.setData(Qt.UserRole + 1, entry[1])
+            else:
+                key, icon, text = entry
+                it = QListWidgetItem(f"{icon}   {t(text)}")
+                it.setData(Qt.UserRole, key)
+                self._nav_rows[key] = self.nav.count()
+                self._nav_items[key] = it
+            self.nav.addItem(it)
+        self.nav.currentItemChanged.connect(self._on_nav)
+        lay.addWidget(self.nav, 1)
+        foot = label(t("Herramienta para mirar,\nno para entrar."), "brandSub")
+        foot.setContentsMargins(22, 6, 12, 0)
+        lay.addWidget(foot)
+        return side
+
+    def _build_topbar(self) -> QWidget:
+        bar = QWidget()
+        bar.setObjectName("topbar")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(28, 10, 20, 10)
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        self.top_title = label(t("Buscando tu red…"), "topTitle")
+        texts.addWidget(self.top_title)
+        self.top_sub = label("", "small")
+        texts.addWidget(self.top_sub)
+        lay.addLayout(texts, 1)
+        self.top_progress = QProgressBar()
+        self.top_progress.setTextVisible(False)
+        self.top_progress.setFixedWidth(180)
+        self.top_progress.hide()
+        lay.addWidget(self.top_progress)
+        self.b_scan = button("🔄  " + t("Escanear ahora"), "primary", lambda: self.start_scan())
+        lay.addWidget(self.b_scan)
+        return bar
+
+    def _on_nav(self, current: QListWidgetItem, previous: QListWidgetItem) -> None:
+        if current is None:
+            return
+        key = current.data(Qt.UserRole)
+        if key is None:  # cabecera de sección: volvemos a la anterior
+            if previous is not None:
+                self.nav.setCurrentItem(previous)
+            return
+        page = self.pages.get(key)
+        if page is not None:
+            self.stack.setCurrentWidget(page)
+            if key == "map":
+                page.refresh()
+
+    def go(self, key: str) -> None:
+        if key in self._nav_rows:
+            self.nav.setCurrentRow(self._nav_rows[key])
+        if self.isHidden():
+            self.show_window()
+
+    # ------------------------------------------------------------ bandeja
+    def _setup_tray(self) -> None:
+        self.tray = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        icon = QIcon(str(ICON_FILE)) if ICON_FILE.exists() else self.windowIcon()
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setToolTip(APP_NAME)
+        menu = QMenu()
+        for text, fn in [(t("Abrir WifiQuién"), self.show_window), (t("Escanear ahora"), lambda: self.start_scan()),
+                         (None, None), (t("Salir"), self.quit_app)]:
+            if text is None:
+                menu.addSeparator()
+                continue
+            act = QAction(text, menu)
+            act.triggered.connect(fn)
+            menu.addAction(act)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda reason: self.show_window() if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick)
+            else None)
+        self.tray.messageClicked.connect(lambda: self.go("home"))
+        self._tray_menu = menu
+
+    def notify(self, title: str, text: str, warning: bool = False, ms: int = 9000) -> None:
+        if self.tray and (self.tray.isVisible() or not self.isVisible()):
+            self.tray.showMessage(title, text, QSystemTrayIcon.Warning if warning else QSystemTrayIcon.Information, ms)
+        elif self.tray:
+            self.tray.show()
+            self.tray.showMessage(title, text, QSystemTrayIcon.Warning if warning else QSystemTrayIcon.Information, ms)
+
+    def alerts_enabled(self) -> bool:
+        return self.store.get_setting("alerts", "0") == "1"
+
+    def apply_alert_settings(self) -> None:
+        minutes = int(self.store.get_setting("interval", "15"))
+        if self.alerts_enabled():
+            self.scan_timer.start(minutes * 60 * 1000)
+            if self.tray:
+                self.tray.show()
+        else:
+            self.scan_timer.stop()
+            if self.tray and self.isVisible():
+                self.tray.hide()
+
+    def show_window(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        self.close()
+        QApplication.quit()
+
+    def start(self) -> None:
+        if self._start_minimized and self.tray:
+            self.tray.show()
+        else:
+            self.show()
+            if not self.store.get_setting("notice_shown"):
+                QMessageBox.information(self, APP_NAME, NOTICE)
+                self.store.set_setting("notice_shown", "1")
+        self.start_scan(background=self._start_minimized)
+        run_in_thread(self, wifi_quality.status, on_done=self.on_wifi_status, on_fail=lambda _m: None)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        if not self._quitting and self.alerts_enabled() and self.tray:
+            event.ignore()
+            self.hide()
+            self.tray.show()
+            if self.store.get_setting("tray_hint_shown") != "1":
+                self.tray.showMessage(APP_NAME, t("Sigo vigilando tu wifi desde aquí. Clic derecho en el icono "
+                                                  "para salir."), QSystemTrayIcon.Information, 5000)
+                self.store.set_setting("tray_hint_shown", "1")
+            return
+        self.scan_timer.stop()
+        self.monitor_timer.stop()
+        wait_all_threads(2000)
+        self.store.close()
+        if self.tray:
+            self.tray.hide()
+        super().closeEvent(event)
+        QApplication.quit()
+
+    # ------------------------------------------------------------ escaneo
+    def start_scan(self, background: bool = False) -> None:
+        if self.scanning:
+            return
+        self.scanning = True
+        self.b_scan.setEnabled(False)
+        self.top_progress.setValue(0)
+        self.top_progress.show()
+        self.top_title.setText(t("Escaneando tu red…"))
+        self.refresh_home()
+        run_in_thread(self, _scan_job, on_done=lambda res: self.on_scanned(res, background),
+                      on_fail=self.on_scan_failed, on_progress=self._on_progress)
+
+    def _on_progress(self, done: int, total: int) -> None:
+        self.top_progress.setMaximum(total)
+        self.top_progress.setValue(done)
+
+    def on_scan_failed(self, msg: str) -> None:
+        self.scanning = False
+        self.b_scan.setEnabled(True)
+        self.top_progress.hide()
+        self.top_title.setText(t("No se pudo escanear"))
+        self.top_sub.setText(msg)
+
+    def on_scanned(self, result, background: bool) -> None:
+        local, found, v6 = result
+        self.scanning = False
+        self.b_scan.setEnabled(True)
+        self.top_progress.hide()
+        network = str(local.network)
+        before = {p.device.key: p.at_home for p in self.store.presence(network)} if self.local else {}
+        self.local = local
+        self.ipv6_info = v6
+        self.devices = self.store.record_scan(network, found)
+        self._attach_ipv6()
+        if self.last_speed is None:
+            speeds = self.store.speeds(network, 1)
+            self.last_speed = speeds[0] if speeds else None
+        issues = security.check_and_record(self.store, network, self.devices)
+        self.refresh_all()
+
+        risky = [i for i in issues if i.level == "riesgo"]
+        if risky:
+            self.notify(t("Aviso de seguridad en tu red"), risky[0].detail[:200], warning=True, ms=12000)
+        new = [d for d in self.devices if d.is_new]
+        if new and (background or not self.isVisible() or self.alerts_enabled()):
+            names = ", ".join(f"{classify.label(d.device_type)} {d.vendor or ''}".strip() for d in new[:3])
+            self.notify(t("Nuevo aparato en tu wifi") if len(new) == 1 else f"{len(new)} {t('aparatos nuevos en tu wifi')}",
+                        f"{names}. {t('Si no lo reconoces, cambia la contraseña del wifi.')}", warning=True, ms=10000)
+        if before and self.store.get_setting("presence_alerts", "0") == "1":
+            for p in self.store.presence(network):
+                was = before.get(p.device.key)
+                if was is not None and was != p.at_home:
+                    verb = t("ha llegado a casa") if p.at_home else t("se ha ido")
+                    self.notify(APP_NAME, f"{p.device.display_name} {verb}.")
+        if self.store.get_setting("monitor", "0") == "1" and self.conn_state is None:
+            self._monitor_tick()
+
+    def _attach_ipv6(self) -> None:
+        v6 = self.ipv6_info
+        if not v6:
+            return
+        for d in self.devices:
+            if d.is_self:
+                d.ipv6 = list(v6.own)
+            elif d.mac:
+                d.ipv6 = v6.neighbors.get(d.mac.upper(), [])
+
+    def reload_devices(self) -> None:
+        """Relee nombres, tipos, notas… sin perder la marca de «nuevo» del último escaneo."""
+        if not self.local:
+            return
+        fresh = {d.key: d for d in self.store.devices(str(self.local.network))}
+        for i, d in enumerate(self.devices):
+            if d.key in fresh:
+                f = fresh[d.key]
+                f.is_new, f.online, f.ipv6 = d.is_new, d.online, d.ipv6
+                self.devices[i] = f
+        self.refresh_all()
+
+    def open_device(self, key: str | None) -> None:
+        if not key:
+            return
+        dev = next((d for d in self.devices if d.key == key), None)
+        if dev is None and self.local:
+            dev = self.store.device(str(self.local.network), key)
+        if dev:
+            DeviceDialog(self, dev).exec()
+
+    # ------------------------------------------------------------ pintar
+    def refresh_all(self) -> None:
+        self.devices.sort(key=lambda d: (not d.is_new, not d.is_gateway, ip_key(d.ip)))
+        self._refresh_topbar()
+        for key, page in self.pages.items():
+            if key == "map" and self.stack.currentWidget() is not page:
+                continue  # el mapa se dibuja al abrirlo
+            page.refresh()
+        new = sum(d.is_new for d in self.devices)
+        item = self._nav_items["devices"]
+        item.setText(f"💻   {t('Dispositivos')}" + (f"   ● {new}" if new else ""))
+        if self.tray:
+            self.tray.setToolTip(f"{APP_NAME}: {len(self.devices)} {t('dispositivos')}")
+
+    def refresh_home(self) -> None:
+        self._refresh_topbar()
+        self.pages["home"].refresh()
+
+    def _refresh_topbar(self) -> None:
+        if self.scanning:
+            return
+        if not self.local:
+            self.top_title.setText(t("Buscando tu red…"))
+            return
+        n = len(self.devices)
+        new = sum(d.is_new for d in self.devices)
+        title = f"{n} {t('dispositivos en tu red')}"
+        if new:
+            title += f" · {new} {t('nuevo(s)')}"
+        self.top_title.setText(title)
+        self.top_title.setStyleSheet(f"color:{theme.DANGER};" if new else "")
+        last = self.store.last_scan(str(self.local.network))
+        parts = [f"{t('Red')} {self.local.network}", f"{t('este equipo')} {self.local.ip}"]
+        if self.wifi_status and self.wifi_status.connected:
+            parts.insert(0, f"📶 {self.wifi_status.ssid}")
+        if last:
+            parts.append(f"{t('último escaneo')} {last['at'][11:16]}")
+        if self.alerts_enabled():
+            parts.append(t("vigilando en segundo plano"))
+        self.top_sub.setText("  ·  ".join(parts))
+
+    def retranslate(self) -> None:
+        for entry in NAV:
+            if entry[0] != "section":
+                key, icon, text = entry
+                self._nav_items[key].setText(f"{icon}   {t(text)}")
+        for i in range(self.nav.count()):
+            it = self.nav.item(i)
+            orig = it.data(Qt.UserRole + 1)
+            if orig:
+                it.setText(t(orig).upper())
+        self.b_scan.setText("🔄  " + t("Escanear ahora"))
+        self.refresh_all()
+
+    # ------------------------------------------------------------ wifi / conexión
+    def on_wifi_status(self, st) -> None:
+        self.wifi_status = st
+        self._refresh_topbar()
+        self.pages["wifi"].refresh()
+        self.pages["home"].refresh()
+        self.pages["learn"].refresh()
+
+    def set_monitoring(self, enabled: bool, initial: bool = False) -> None:
+        self.store.set_setting("monitor", "1" if enabled else "0")
+        if enabled:
+            self.monitor_timer.start(MONITOR_EVERY_MS)
+            if not initial:
+                self._monitor_tick()
+        else:
+            self.monitor_timer.stop()
+        for key in ("connection", "settings"):
+            page = self.pages.get(key) if hasattr(self, "pages") else None
+            if page is None:
+                continue
+            cb = getattr(page, "monitor_cb", None) or getattr(page, "cb_monitor", None)
+            if cb is not None and cb.isChecked() != enabled:
+                cb.blockSignals(True)
+                cb.setChecked(enabled)
+                cb.blockSignals(False)
+        if not initial and hasattr(self, "pages"):
+            self.refresh_home()
+
+    def _monitor_tick(self, done=None) -> None:
+        if self._mon_busy:
+            return
+        self._mon_busy = True
+
+        def finished(state):
+            self._mon_busy = False
+            self.on_conn_state(state)
+            if done:
+                done()
+
+        def failed(_msg):
+            self._mon_busy = False
+            if done:
+                done()
+
+        run_in_thread(self, monitor.check, self.gateway_ip(), on_done=finished, on_fail=failed)
+
+    def check_connection(self, done=None) -> None:
+        self._monitor_tick(done)
+
+    def on_conn_state(self, state: monitor.ConnState) -> None:
+        self.conn_state = state
+        if self.local:
+            net = str(self.local.network)
+            self.store.record_latency(net, state.router_ms, state.internet_ms)
+            notice = self.store.record_connectivity(net, state.status)
+            if notice:
+                self.notify(APP_NAME, notice, warning=state.status != monitor.OK)
+        self.pages["connection"].refresh()
+        self.refresh_home()
+
+    def record_speed(self, res) -> None:
+        if self.local:
+            self.store.record_speed(str(self.local.network), res.down_mbps, res.up_mbps, res.ping_ms)
+            speeds = self.store.speeds(str(self.local.network), 1)
+            self.last_speed = speeds[0] if speeds else None
+        self.pages["connection"].refresh()
+        self.refresh_home()
+
+    # ------------------------------------------------------------ router
+    def set_router_results(self, facts: router_check.RouterFacts, info: RouterInfo) -> None:
+        self.router_facts = facts
+        self.router_info = info
+        self.router_checks = router_check.run_checks(facts)
+        self.store.set_setting("router_cache", json.dumps({
+            "facts": dataclasses.asdict(facts), "info": dataclasses.asdict(info), "at": self.now_iso()}))
+        if facts.gateway and self.local:
+            self.store.set_ports(str(self.local.network), facts.gateway, facts.open_ports)
+            self.reload_devices()
+        else:
+            self.refresh_all()
+
+    def _load_router_cache(self) -> None:
+        raw = self.store.get_setting("router_cache")
+        if not raw:
+            return
+        try:
+            data = json.loads(raw)
+            f = data["facts"]
+            facts = router_check.RouterFacts(f["gateway"], f["open_ports"], f["upnp_server"],
+                                             router_check.WifiInfo(**f["wifi"]))
+            self.router_facts = facts
+            self.router_checks = router_check.run_checks(facts)
+            self.router_info = RouterInfo(**data["info"])
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    def router_done_ids(self) -> set[str]:
+        try:
+            return set(json.loads(self.store.get_setting("router_done", "[]")))
+        except ValueError:
+            return set()
+
+    # ------------------------------------------------------------ ayudas para las páginas
+    def gateway_ip(self) -> str | None:
+        gw = next((d for d in self.devices if d.is_gateway), None)
+        return gw.ip if gw else None
+
+    def recent_security_alerts(self, days: int = 7):
+        if not self.local:
+            return []
+        net = str(self.local.network)
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+        cleared = self.store.get_setting(f"alerts_cleared:{net}", "")
+        return [a for a in self.store.sec_alerts(net) if a.at >= cutoff and a.at > cleared]
+
+    def risky_upnp(self):
+        return upnp.risky(self.upnp_mappings) if self.upnp_mappings else []
+
+    def today(self) -> str:
+        return datetime.now().strftime("%Y-%m-%d")
+
+    def now_iso(self) -> str:
+        return datetime.now().isoformat(timespec="seconds")
+
+    def learn_context(self) -> learn.LearnContext:
+        w = self.wifi_status
+        base = dict(
+            dns_servers=self.dns_servers,
+            ipv6_own=self.ipv6_info.own if self.ipv6_info else [],
+            ipv6_global=bool(self.ipv6_info and self.ipv6_info.has_global),
+            wifi_band=w.band if w and w.connected else None,
+            wifi_channel=w.channel if w and w.connected else None,
+        )
+        if not base["dns_servers"]:
+            try:
+                from wifiquien.dns_check import system_servers
+
+                self.dns_servers = system_servers()
+                base["dns_servers"] = self.dns_servers
+            except Exception:  # noqa: BLE001
+                pass
+        if not self.local:
+            return learn.LearnContext(**base)
+        gw = next((d for d in self.devices if d.is_gateway), None)
+        return learn.LearnContext(
+            network=str(self.local.network), local_ip=self.local.ip, local_mac=self.local.mac,
+            gateway_ip=gw.ip if gw else None, gateway_mac=gw.mac if gw else None,
+            gateway_vendor=gw.vendor if gw and gw.vendor != oui.UNKNOWN_LABEL else None,
+            devices=[(d.ip, d.mac, d.vendor, d.hostname) for d in self.devices],
+            router_ports=(self.router_facts.open_ports if self.router_facts else (gw.open_ports if gw else None)),
+            **base,
+        )
+
+    # ------------------------------------------------------------ acciones
+    def export_csv(self) -> None:
+        if not self.local:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, t("Exportar"), "wifiquien.csv", "CSV (*.csv)")
+        if path:
+            n = self.store.export_csv(str(self.local.network), path)
+            QMessageBox.information(self, APP_NAME, f"{t('Exportados')} {n} {t('dispositivos')}.")
+
+    def build_report_html(self) -> str:
+        net = str(self.local.network)
+        lat = self.store.latency(net, 24)
+        good_r = [s.router_ms for s in lat if s.router_ms is not None]
+        good_i = [s.internet_ms for s in lat if s.internet_ms is not None]
+        latency = (round(sum(good_r) / len(good_r), 1) if good_r else None,
+                   round(sum(good_i) / len(good_i), 1) if good_i else None, len(lat))
+        return report.build(
+            net, self.devices, checks=self.router_checks,
+            wifi=self.wifi_status, wifi_tips=wifi_quality.advice(self.wifi_status) if self.wifi_status else None,
+            security=self.recent_security_alerts(30), outages=self.store.outages(net), speed=self.last_speed,
+            router=self.router_info, dns=self.dns_items, dhcp=self.dhcp_result, latency=latency,
+            ipv6=self.ipv6_info, upnp=self.upnp_mappings,
+        )
+
+    def save_report(self, fmt: str = "pdf") -> None:
+        if not self.local:
+            QMessageBox.information(self, APP_NAME, t("Haz un escaneo primero."))
+            return
+        ext, filt = ("pdf", "PDF (*.pdf)") if fmt == "pdf" else ("html", t("Página web") + " (*.html)")
+        path, _ = QFileDialog.getSaveFileName(self, t("Guardar informe"), f"informe-red.{ext}", filt)
+        if not path:
+            return
+        html = self.build_report_html()
+        try:
+            if fmt == "pdf":
+                report.save_pdf(html, path)
+            else:
+                Path(path).write_text(html, encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, APP_NAME, f"{t('No se pudo guardar')}: {exc}")
+            return
+        QMessageBox.information(self, APP_NAME, t("Informe guardado."))
+
+    def update_oui(self) -> None:
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            n = oui.update_database()
+        except Exception as exc:  # noqa: BLE001
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, APP_NAME, f"{t('No se pudo descargar')}: {exc}")
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, APP_NAME, f"{t('Base de fabricantes lista')} ({n}). {t('Vuelvo a escanear.')}")
+        self.start_scan()

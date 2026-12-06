@@ -1,5 +1,5 @@
-==============================================================
-  WifiQuién 0.1.0 (beta)
+﻿==============================================================
+  WifiQuién 0.3.0 (beta)
   Mira quién está en tu wifi / See who is on your wifi
 ==============================================================
 
@@ -71,36 +71,43 @@
   CÓMO SE USA
 --------------------------------------------------------------
 
-  Arriba hay 5 pestañas:
+  A la izquierda hay un menú. Lo más útil:
 
-  DISPOSITIVOS
-  - Arriba sale en grande cuántos aparatos hay.
-  - Cada aparato lleva un icono: móvil, tele, consola...
-  - Pulsa "Escanear ahora" para volver a buscar.
-  - DOBLE CLIC en un aparato para:
-        * ponerle nombre ("Tele del salón"),
-        * cambiar su tipo si lo ha adivinado mal,
-        * marcarlo como conocido,
-        * "Revisar puertos": te explica qué tiene abierto.
+  INICIO
+  - Te dice en una frase si tu red está bien y te enseña
+    6 tarjetas: aparatos, wifi, Internet, velocidad,
+    seguridad y router. Verde = bien. Naranja = mira esto.
+    Rojo = arréglalo.
+  - Debajo, "Lo que te recomendamos": cada consejo tiene un
+    botón que te lleva directo a arreglarlo.
+
+  DISPOSITIVOS y MAPA DE LA RED
+  - La lista de aparatos (con buscador) o el dibujo de tu red.
+  - Pulsa "Escanear ahora" (arriba a la derecha) para buscar.
+  - DOBLE CLIC en un aparato para ponerle nombre, habitación,
+    notas, marcarlo como conocido o revisar sus puertos.
   - Si sale algo en ROJO como "Nuevo" y no sabes qué es:
     cambia la contraseña de tu wifi.
 
-  ALERTAS
-  - La lista de aparatos que han entrado o salido de tu wifi.
+  CALIDAD DEL WIFI / VELOCIDAD Y CORTES
+  - Cómo llega el wifi, la velocidad de tu Internet y los
+    cortes que ha habido. La prueba de velocidad y la
+    vigilancia de cortes usan servidores de Cloudflare: solo
+    funcionan si tú las activas.
 
-  REVISIÓN DEL ROUTER
-  - Pulsa "Revisar mi router". Verde = bien. Naranja = mejorable.
-    Rojo = arréglalo. Gris = compruébalo tú (te dice cómo).
+  SEGURIDAD y ROUTER
+  - Pulsa "Comprobar todo". Busca a alguien haciéndose pasar
+    por tu router, DHCP o DNS falsos y puertos abiertos.
 
   APRENDER
-  - Fichas cortas que explican cómo funciona tu red,
-    con tus propios datos. Pulsa "Siguiente".
+  - Fichas, práctica guiada con tu propia red, test y glosario.
 
   AJUSTES
   - Marca "Avisarme cuando entre un aparato nuevo" y
     WifiQuién te avisará solo, aunque cierres la ventana.
     (Se queda junto al reloj. Para salir del todo:
     clic derecho en su icono -> "Salir".)
+  - Aquí también puedes poner el programa en inglés.
 
   La primera vez, todo lo que hay se da por conocido.
   A partir de la segunda, lo que aparezca nuevo sale en rojo.
@@ -179,43 +186,46 @@ WHAT IS IT?
   HOW TO USE IT
 --------------------------------------------------------------
 
-  There are 5 tabs at the top:
+  There is a menu on the left. The most useful parts:
 
-  DISPOSITIVOS (Devices)
-  - The big text at the top tells you how many devices there are.
-  - Each device has an icon: phone, TV, console...
-  - Click "Escanear ahora" (Scan now) to search again.
-  - DOUBLE-CLICK a device to:
-        * give it a name ("Living room TV"),
-        * change its type if it guessed wrong,
-        * mark it as known,
-        * "Revisar puertos" (Check ports): explains what it
-          has open.
-  - If something shows up in RED as "Nuevo" (New) and you
-    don't know what it is: change your wifi password.
+  HOME
+  - Tells you in one sentence whether your network is fine,
+    with 6 cards: devices, wifi, Internet, speed, security
+    and router. Green = fine. Orange = look at this. Red = fix it.
+  - Below, "What we recommend": each tip has a button that
+    takes you straight to the fix.
 
-  ALERTAS (Alerts)
-  - The list of devices that joined or left your wifi.
+  DEVICES and NETWORK MAP
+  - The device list (with search) or a drawing of your network.
+  - Click "Scan now" (top right) to search again.
+  - DOUBLE-CLICK a device to give it a name, a room, notes,
+    mark it as known or check its ports.
+  - If something shows up in RED as "New" and you don't know
+    what it is: change your wifi password.
 
-  REVISIÓN DEL ROUTER (Router check)
-  - Click "Revisar mi router". Green = fine. Orange = could be
-    better. Red = fix it. Grey = check it yourself (it tells you how).
+  WIFI QUALITY / SPEED AND OUTAGES
+  - Your wifi signal, Internet speed and past outages. The
+    speed test and outage monitor use Cloudflare servers:
+    they only run if you turn them on.
 
-  APRENDER (Learn)
-  - Short cards that explain how your network works, using
-    your own data. Click "Siguiente" (Next).
+  SECURITY and ROUTER
+  - Click "Check everything". Looks for someone pretending to
+    be your router, fake DHCP or DNS, and open ports.
 
-  AJUSTES (Settings)
-  - Tick "Avisarme cuando entre un aparato nuevo" (Warn me
-    when a new device joins) and WifiQuién will warn you on
-    its own, even if you close the window.
+  LEARN
+  - Cards, a guided practice on your own network, a quiz and
+    a glossary.
+
+  SETTINGS
+  - Tick "Warn me when a new device joins" and WifiQuién will
+    warn you on its own, even if you close the window.
     (It stays next to the clock. To quit completely:
-    right-click its icon -> "Salir" (Quit).)
+    right-click its icon -> "Quit".)
+  - You can switch the program to English here
+    (Idioma -> English).
 
   The first time, everything on the network counts as known.
   From the second scan on, anything new shows up in red.
-
-  Note: for now the program itself is only in Spanish.
 
 
 --------------------------------------------------------------

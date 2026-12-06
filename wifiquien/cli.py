@@ -156,6 +156,10 @@ def cmd_router(args: argparse.Namespace, store: Store) -> int:
         print("No encuentro tu router.")
         return 1
     store.set_ports(str(local.network), facts.gateway, facts.open_ports)
+    from wifiquien import router_info
+
+    info = router_info.gather(facts.gateway, local.ip)
+    print(f"Modelo: {info.summary or 'sin identificar'}\n")
     marks = {"ok": "[ BIEN ]", "ojo": "[REVISA]", "riesgo": "[RIESGO]", "manual": "[ TÚ   ]"}
     for c in router_check.run_checks(facts):
         print(f"{marks[c.status]} {c.title}: {c.detail}")
@@ -277,10 +281,89 @@ def cmd_informe(args: argparse.Namespace, store: Store) -> int:
     if not devices:
         print("No hay dispositivos guardados. Ejecuta `wifiquien scan` primero.")
         return 1
-    html = report.build(network, devices)
-    with open(args.file, "w", encoding="utf-8") as fh:
-        fh.write(html)
-    print(f"Informe guardado en {args.file}. Ábrelo en cualquier navegador.")
+    speeds = store.speeds(network, 1)
+    html = report.build(network, devices, security=store.sec_alerts(network, 10), outages=store.outages(network),
+                        speed=speeds[0] if speeds else None)
+    if args.file.lower().endswith(".pdf"):
+        try:
+            report.save_pdf(html, args.file)
+        except ImportError:
+            print("Para el PDF hace falta PySide6:  py -m pip install PySide6", file=sys.stderr)
+            return 1
+    else:
+        with open(args.file, "w", encoding="utf-8") as fh:
+            fh.write(html)
+    print(f"Informe guardado en {args.file}.")
+    return 0
+
+
+def _print_levels(items) -> None:
+    marks = {"ok": "[ BIEN ]", "ojo": "[REVISA]", "riesgo": "[RIESGO]", "manual": "[  ??  ]"}
+    for level, text in items:
+        print(f"{marks.get(level, '[    ]')} {text}")
+
+
+def cmd_dhcp(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import dhcp
+
+    local = detect()
+    print("Preguntando quién reparte las IPs (se envía un DHCPDISCOVER; no se acepta ninguna oferta)...")
+    offers = dhcp.discover(local.ip, local.mac)
+    for o in offers:
+        print(f"  Servidor {o.server}: ofrece {o.offered_ip}, router {o.router}, DNS {', '.join(o.dns) or '—'}")
+    from wifiquien.scanner import default_gateway
+
+    _print_levels([dhcp.verdict(offers, default_gateway())])
+    return 0
+
+
+def cmd_dns(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import dns_check
+    from wifiquien.scanner import default_gateway
+
+    _print_levels(dns_check.verdict(dns_check.check(), default_gateway()))
+    return 0
+
+
+def cmd_velocidad(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import speedtest
+
+    print("Test de velocidad con speed.cloudflare.com (Cloudflare verá tu IP pública). Unos 20 segundos...")
+    res = speedtest.run_test(progress=None if args.json else _progress)
+    store.record_speed(_network(store), res.down_mbps, res.up_mbps, res.ping_ms)
+    print(f"Bajada {res.down_mbps} Mbps · Subida {res.up_mbps} Mbps · Latencia {res.ping_ms} ms")
+    print(f"Tu conexión es {speedtest.speed_words(res.down_mbps)}.")
+    return 0
+
+
+def cmd_ipv6(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import ipv6
+
+    info = ipv6.gather()
+    print("Este equipo " + ("tiene IPv6 pública." if info.has_global else "solo tiene IPv6 de enlace local (fe80::)."))
+    for a in info.own:
+        print(f"  {a}")
+    if info.neighbors:
+        print("\nVecinos IPv6:")
+        for mac, addrs in info.neighbors.items():
+            print(f"  {mac}  {', '.join(addrs)}")
+    return 0
+
+
+def cmd_comparar(args: argparse.Namespace, store: Store) -> int:
+    net = _network(store)
+    old = store.scan_near(net, args.horas)
+    last = store.last_scan(net)
+    if not old or not last or old.id == last["id"]:
+        print("Hacen falta al menos dos escaneos para comparar.")
+        return 0
+    d = store.diff(net, old.id, last["id"])
+    print(f"Desde {old.at.replace('T', ' ')[:16]} hasta {last['at'].replace('T', ' ')[:16]}:")
+    for title, items in (("Han llegado", d.added), ("Se han ido", d.removed)):
+        print(f"\n{title} ({len(items)}):")
+        for x in items:
+            print(f"  {x.ip or '':15} {x.display_name} · {x.vendor or ''}")
+    print(f"\n{d.stayed} aparatos siguen igual.")
     return 0
 
 
@@ -339,9 +422,18 @@ def build_parser() -> argparse.ArgumentParser:
     w = sub.add_parser("wol", help="Enciende un equipo de tu red (Wake-on-LAN)")
     w.add_argument("mac", help="MAC del equipo a despertar")
     w.set_defaults(func=cmd_wol)
-    inf = sub.add_parser("informe", help="Guarda un informe HTML de tu red")
-    inf.add_argument("file", help="Archivo .html a crear")
+    inf = sub.add_parser("informe", help="Guarda un informe de tu red (.html o .pdf)")
+    inf.add_argument("file", help="Archivo .html o .pdf a crear")
     inf.set_defaults(func=cmd_informe)
+    sub.add_parser("dhcp", help="¿Hay más de un servidor DHCP en tu red?").set_defaults(func=cmd_dhcp)
+    sub.add_parser("dns", help="Comprueba tu DNS (servidores, secuestro, redirección de errores)").set_defaults(func=cmd_dns)
+    v = sub.add_parser("velocidad", help="Test de velocidad (usa speed.cloudflare.com)")
+    v.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
+    v.set_defaults(func=cmd_velocidad)
+    sub.add_parser("ipv6", help="Direcciones IPv6 de este equipo y vecinos").set_defaults(func=cmd_ipv6)
+    cp = sub.add_parser("comparar", help="Quién ha llegado y quién se ha ido desde hace X horas")
+    cp.add_argument("--horas", type=float, default=24)
+    cp.set_defaults(func=cmd_comparar)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)

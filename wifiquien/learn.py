@@ -26,6 +26,12 @@ class LearnContext:
     devices: list[tuple[str, str | None, str | None, str | None]] = field(default_factory=list)
     # (ip, mac, fabricante, nombre)
     router_ports: list[int] | None = None
+    dns_servers: list[str] = field(default_factory=list)
+    ipv6_own: list[str] = field(default_factory=list)
+    ipv6_global: bool = False
+    wifi_band: str | None = None
+    wifi_channel: int | None = None
+    public_ip_hint: str | None = None
 
 
 @dataclass
@@ -242,4 +248,132 @@ def cards(ctx: LearnContext) -> list[Card]:
         "y 128, Windows.</p>",
         f"ping {gw}", "Fíjate en el TTL de la respuesta.",
     ))
+
+    out.append(Card(
+        "NAT: muchos aparatos, una sola IP pública",
+        "<p>Las IPs de tu casa ({_ip}) son <b>privadas</b>: solo valen dentro de tu red. Hay tres rangos "
+        "reservados para eso: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code> y "
+        "<code>192.168.0.0/16</code>.</p>"
+        "<p>Para salir a Internet, el router hace <b>NAT</b> (traducción de direcciones): cambia tu IP "
+        "privada por <b>su IP pública</b> y apunta en una tabla qué conexión es de quién, para devolver "
+        "cada respuesta al aparato correcto.</p>"
+        "<p>Por eso desde Internet no se puede entrar a tus aparatos… salvo que se abra un puerto a mano "
+        "o por <b>UPnP</b> (mira «Seguridad → Puertos abiertos hacia Internet»).</p>".replace("{_ip}", _code(ip)),
+        "curl ifconfig.me" if not IS_WINDOWS else "nslookup myip.opendns.com resolver1.opendns.com",
+        "Te dice tu IP pública: verás que no se parece a tu IP privada.",
+    ))
+
+    if ctx.dns_servers:
+        dns_text = "<p>Tu equipo pregunta los nombres a: " + ", ".join(_code(s) for s in ctx.dns_servers) + ".</p>"
+    else:
+        dns_text = "<p>Ve a <b>Seguridad → Comprobar DNS</b> para ver a quién pregunta tu equipo.</p>"
+    out.append(Card(
+        "DNS a fondo: la guía telefónica de Internet",
+        "<p>Cuando escribes <i>wikipedia.org</i>, tu equipo pregunta a un <b>servidor DNS</b> «¿qué IP "
+        "tiene este nombre?». Si el servidor no lo sabe, pregunta a otros: primero a los servidores "
+        "<b>raíz</b>, luego a los del dominio <b>.org</b> y por último al de <b>wikipedia.org</b>.</p>"
+        "<p>Las respuestas se guardan un tiempo (el <b>TTL</b>) en una caché para no preguntar cada vez.</p>"
+        + dns_text +
+        "<p>Quien controla tu DNS puede mandarte a una web falsa aunque escribas bien la dirección. "
+        "Por eso WifiQuién comprueba que tu DNS responde con honradez.</p>",
+        "nslookup wikipedia.org", "Verás qué servidor responde y qué IP devuelve.",
+    ))
+
+    if ctx.ipv6_own:
+        ipv6_text = ("<p>Tu equipo tiene estas direcciones IPv6: "
+                     + ", ".join(_code(a) for a in ctx.ipv6_own[:3]) + ". "
+                     + ("Alguna es <b>global</b> (pública): tu operadora te da IPv6."
+                        if ctx.ipv6_global else
+                        "Todas empiezan por <b>fe80</b>: son de <b>enlace local</b>, solo valen dentro de tu "
+                        "red. Tu operadora todavía no te da IPv6 pública.") + "</p>")
+    else:
+        ipv6_text = "<p>Haz un escaneo para ver tus direcciones IPv6.</p>"
+    out.append(Card(
+        "IPv6: las direcciones del futuro (y del presente)",
+        "<p>IPv4 tiene unos 4.300 millones de direcciones y se acabaron hace años; por eso existe el NAT. "
+        "<b>IPv6</b> usa direcciones de 128 bits, como <code>2001:db8:84c1::1</code>: hay tantas que "
+        "cada aparato puede tener la suya pública.</p>"
+        "<ul><li>Se escriben en hexadecimal, en 8 grupos separados por <b>:</b>. Los ceros seguidos se "
+        "abrevian con <b>::</b>.</li>"
+        "<li>Las que empiezan por <b>fe80</b> son de enlace local (como una IP privada que se pone sola).</li>"
+        "<li>En IPv6 no hay ARP: se usa <b>NDP</b> (descubrimiento de vecinos).</li></ul>" + ipv6_text,
+        "netsh interface ipv6 show neighbors" if IS_WINDOWS else "ip -6 neigh",
+        "Es la «tabla ARP» de IPv6: direcciones IPv6 y sus MAC.",
+    ))
+
+    out.append(Card(
+        "VLAN: varias redes en el mismo cable",
+        "<p>Una <b>VLAN</b> (red local virtual) divide un mismo switch o router en varias redes separadas "
+        "que no se ven entre sí. Cada trama lleva una etiqueta (<b>802.1Q</b>) con el número de VLAN.</p>"
+        "<p>En casa lo ves en la <b>red de invitados</b>: los invitados tienen Internet pero no pueden ver "
+        "tus ordenadores ni tu impresora. En empresas se separan, por ejemplo, las cámaras, los "
+        "ordenadores de oficina y el wifi de clientes.</p>"
+        "<p>Consejo: pon los aparatos de domótica y las cámaras en la red de invitados si tu router lo "
+        "permite. Si uno de ellos tiene un fallo de seguridad, no llegará a tus ordenadores.</p>",
+        "ipconfig" if IS_WINDOWS else "ip -d link",
+        "Si conectas a la red de invitados, verás otra subred distinta.",
+    ))
+
+    band = ctx.wifi_band or "2,4 GHz o 5 GHz"
+    chan = f" en el canal {_code(str(ctx.wifi_channel))}" if ctx.wifi_channel else ""
+    out.append(Card(
+        "Wifi: bandas, canales e interferencias",
+        f"<p>Tu wifi va por la banda de <b>{band}</b>{chan}.</p>"
+        "<ul><li><b>2,4 GHz</b>: llega más lejos y atraviesa mejor las paredes, pero es más lenta y hay "
+        "mucha interferencia (vecinos, microondas, Bluetooth). Solo hay 3 canales que no se pisan: "
+        "<b>1, 6 y 11</b>.</li>"
+        "<li><b>5 GHz</b>: más rápida y con muchos más canales, pero llega menos lejos.</li>"
+        "<li><b>6 GHz</b> (wifi 6E/7): todavía más canales libres, para distancias cortas.</li></ul>"
+        "<p>La señal se mide en <b>dBm</b> (-30 es excelente, -67 suficiente para vídeo, -80 apenas "
+        "funciona). Windows la enseña como porcentaje.</p>",
+        "netsh wlan show networks mode=bssid" if IS_WINDOWS else "nmcli dev wifi",
+        "Verás las redes vecinas, su canal y su señal.",
+    ))
     return out
+
+
+# --------------------------------------------------------------------- glosario
+GLOSSARY: dict[str, str] = {
+    "ARP": "Protocolo que averigua la MAC que corresponde a una IP dentro de la red local.",
+    "Ancho de banda": "Cantidad de datos que caben por la conexión por segundo. Se mide en Mbps.",
+    "Banda (wifi)": "Rango de frecuencias del wifi: 2,4 GHz (más alcance), 5 GHz y 6 GHz (más velocidad).",
+    "Broadcast": "Mensaje enviado a todos los aparatos de la red a la vez. Es la última IP de la subred.",
+    "Canal (wifi)": "Trozo de la banda que usa una red wifi. Si muchas redes usan el mismo, se estorban.",
+    "Cortafuegos": "Programa o aparato que decide qué conexiones se dejan pasar y cuáles se bloquean.",
+    "DHCP": "Servicio que reparte direcciones IP automáticamente. En casa lo hace el router.",
+    "DNS": "Sistema que traduce nombres (wikipedia.org) a direcciones IP.",
+    "dBm": "Unidad de potencia de la señal wifi. Cuanto más cerca de 0, mejor (-50 es muy buena).",
+    "Firmware": "El programa interno de un aparato (router, cámara). Hay que actualizarlo como el móvil.",
+    "Gateway": "Puerta de enlace: el aparato que saca tu tráfico fuera de la red local (el router).",
+    "ICMP": "Protocolo de mensajes de control. El ping lo usa para preguntar «¿estás ahí?».",
+    "IP": "Dirección de un aparato en la red. En IPv4 son cuatro números del 0 al 255.",
+    "IPv6": "Versión nueva de las direcciones IP, de 128 bits, escritas en hexadecimal.",
+    "Latencia": "Lo que tarda un mensaje en ir y volver. Se mide en milisegundos (ms); menos es mejor.",
+    "MAC": "Dirección física de la tarjeta de red, de 6 bytes. Los 3 primeros dicen el fabricante.",
+    "MAC privada": "MAC inventada que usan móviles y portátiles para que no los sigan de wifi en wifi.",
+    "Máscara de subred": "Indica qué parte de la IP es la red y qué parte el aparato. /24 = 255.255.255.0.",
+    "mDNS": "DNS sin servidor: los aparatos responden ellos mismos a su nombre (.local).",
+    "NAT": "El router cambia tus IPs privadas por su IP pública para que todos salgáis a Internet.",
+    "NetBIOS": "Sistema antiguo de Windows para dar nombre a los equipos en la red local.",
+    "OUI": "Los 3 primeros bytes de una MAC: el código del fabricante asignado por el IEEE.",
+    "Ping": "Herramienta que comprueba si un aparato responde y cuánto tarda.",
+    "Puerto": "Número (0-65535) que identifica un servicio dentro de un aparato. La web usa el 443.",
+    "Router": "Aparato que conecta tu red con Internet y suele dar el wifi, el DHCP y el NAT.",
+    "SSID": "El nombre de tu red wifi.",
+    "Subred": "Grupo de direcciones IP que se ven directamente entre sí, sin pasar por el router.",
+    "Suplantación ARP": "Ataque en el que un aparato dice ser el router para espiar el tráfico.",
+    "TTL": "Tiempo de vida: en el ping, cuántos saltos le quedan al paquete; en DNS, cuánto se guarda una respuesta.",
+    "UPnP": "Sistema que deja a los aparatos abrir puertos del router solos. Cómodo pero arriesgado.",
+    "VLAN": "Red virtual: divide un mismo switch o router en varias redes separadas.",
+    "WPA2 / WPA3": "Sistemas de cifrado del wifi. WPA3 es el más seguro; WEP y WPA ya no sirven.",
+    "WPS": "Botón para conectar sin contraseña. Tiene fallos conocidos: mejor desactivarlo.",
+    "Wake-on-LAN": "Encender un ordenador a distancia enviándole un «paquete mágico» por la red.",
+}
+
+
+def glossary_search(text: str) -> list[tuple[str, str]]:
+    q = text.strip().lower()
+    items = sorted(GLOSSARY.items(), key=lambda kv: kv[0].lower())
+    if not q:
+        return items
+    return [(k, v) for k, v in items if q in k.lower() or q in v.lower()]
