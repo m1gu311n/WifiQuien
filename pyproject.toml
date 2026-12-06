@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wifiquien"
+version = "0.0.1"
+description = "Escáner de red local que te dice quién está en tu wifi, en español claro."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.6"]
+
+[project.scripts]
+wifiquien = "wifiquien.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wifiquien*"]
+
+[tool.setuptools.package-data]
+wifiquien = ["data/*.csv"]

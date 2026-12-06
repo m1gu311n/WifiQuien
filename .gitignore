@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.db
+build/
+dist/
+*.egg-info/
+*.spec
+captura*.png
+.venv/
+wifiquien/data/oui.csv

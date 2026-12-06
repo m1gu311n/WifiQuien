@@ -1,0 +1,21 @@
+name: No lo entiendo
+description: Una pantalla, botón o palabra que no se entiende
+labels: ["textos", "beta"]
+body:
+  - type: input
+    id: donde
+    attributes:
+      label: ¿Dónde?
+      placeholder: "Detalle del dispositivo, explicación del puerto 445..."
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué no se entiende?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Cómo lo dirías tú? (opcional)

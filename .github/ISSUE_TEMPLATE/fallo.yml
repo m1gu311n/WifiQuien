@@ -1,0 +1,35 @@
+name: Fallo
+description: Algo no funciona como debería
+labels: ["fallo", "beta"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué ha pasado?
+      placeholder: "Pulsé «Escanear ahora» y se quedó la barra parada..."
+    validations:
+      required: true
+  - type: textarea
+    id: esperaba
+    attributes:
+      label: ¿Qué esperabas que pasara?
+  - type: dropdown
+    id: repite
+    attributes:
+      label: ¿Se repite?
+      options: ["Siempre", "A veces", "Solo una vez"]
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options: ["Windows 11", "Windows 10", "Linux", "Otro"]
+  - type: dropdown
+    id: como
+    attributes:
+      label: ¿Cómo lo abriste?
+      options: [".exe", "Con Python"]
+  - type: textarea
+    id: captura
+    attributes:
+      label: Captura (opcional)
+      description: Tapa las MAC si no quieres compartirlas.
