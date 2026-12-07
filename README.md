@@ -1,4 +1,4 @@
-# WifiQuién 0.5.0 (beta)
+# WifiQuién 0.6.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -11,6 +11,10 @@ intrusos, centro de alertas, auditoría con puntuación, monitor de tráfico rea
 guiado y verificado. La 0.5.0 añade calidad de la línea (pérdida, jitter, saturación), expediente para reclamar
 a la operadora, detector de redes gemelas, QR para invitados, personas, seguridad de este equipo, modo laboratorio,
 lector de capturas de Wireshark, modo profesor, integración con Home Assistant y cuatro idiomas más.
+La 0.6.0 lo convierte en una plataforma de analítica y gestión: motor de métricas con procedencia, Network
+Performance, Device Intelligence, detección de anomalías, diagnóstico que separa hechos de hipótesis, informes
+programados, multi-red, bloqueos con ámbito real y verificado, bloqueos programados, OpenWrt (experimental) y
+WifiQuién Gateway para control real.
 Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
@@ -35,7 +39,7 @@ Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 ## Qué hace
 
 Interfaz con identidad propia, **modo claro y modo oscuro** (cada uno con su paleta, se recuerda) y un menú
-lateral en cinco secciones: Inicio, Mi red, Monitorización, Seguridad y Sistema. Detalles técnicos y la lista de
+lateral en seis secciones: Dashboard, Mi red, Analítica, Seguridad, Administración y Sistema. Detalles técnicos y la lista de
 qué es medición real, qué es deducción y qué no está disponible: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 **Panel de control** (nuevo en 0.4.0): estado general con la nota de seguridad, aparatos conectados y
@@ -111,6 +115,30 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.6.0
+
+- **Analytics Engine**: todas las métricas pasan por un motor común que guarda fuente, método, fiabilidad y si el
+  dato es medido, calculado o estimado. Lo que no tiene fuente se muestra como «no disponible».
+- **Resumen de red** con widgets elegibles (Preferencias) y rango de 24 h, 7 o 30 días.
+- **Network Performance**: disponibilidad, latencia (media y p95), jitter, pérdida, estabilidad, microcortes,
+  caídas y DNS; distingue problemas de tu red de los del proveedor; prueba activa a destinos que elijas.
+- **Diagnóstico inteligente**: hechos medidos a un lado, hipótesis con confianza y cómo comprobarlas al otro, y el
+  tramo probable del cuello de botella.
+- **Device Intelligence**: horario habitual, tiempo conectado y sesiones (estimados) y sistema operativo **solo
+  cuando hay pruebas**, con su evidencia.
+- **Anomaly Detection**: estadística robusta con evidencia, confianza, varias explicaciones y recomendación. Nunca
+  dice «ataque».
+- **Network Reports**: diario, semanal, mensual o de un periodo, en PDF, HTML y CSV, y generación programada.
+- **Multi-red**: todas las redes vistas, con nombre, método de control y borrado de datos por red.
+- **Reglas y bloqueos con ámbito**: sin wifi, sin Internet, sin red o pausa, con estado pendiente / aplicado /
+  verificado / fallido. Un filtro MAC del wifi no bloquea el cable, y la app lo dice.
+- **Bloqueos programados y temporales** que se guardan al cerrar la app.
+- **OpenWrt** (experimental, API ubus documentada, sin probar en un router real) y **WifiQuién Gateway**
+  ([wifiquien_gateway/](wifiquien_gateway/README.md)): control real para el tráfico que pasa por un Linux que hace
+  de router, con horarios que se cumplen aunque la app esté cerrada, límite de velocidad y filtro DNS.
+- **Privacidad** (contactos externos, retención configurable, exportar todos los datos), **Preferencias**
+  (widgets, ediciones preparadas sin pagos, funciones futuras) y **Diagnóstico** de la instalación.
 
 ### Nuevo en la 0.5.0
 
@@ -289,6 +317,15 @@ wifiquien/
   teacher.py       modo profesor (0.5.0)
   mqtt.py          Home Assistant / MQTT (0.5.0)
   secret.py        secretos cifrados con DPAPI (0.5.0)
+  analytics.py     Analytics Engine: mediciones con procedencia (0.6.0)
+  performance.py   Network Performance (0.6.0)
+  device_intel.py  Device Intelligence (0.6.0)
+  anomaly.py       Anomaly Detection (0.6.0)
+  diagnostics.py   hechos e hipótesis, Bottleneck Finder (0.6.0)
+  netreport.py     informes de red programados (0.6.0)
+  schedules.py     bloqueos programados y temporales (0.6.0)
+  gateway_client.py cliente de WifiQuién Gateway (0.6.0)
+  editions.py      ediciones preparadas, sin pagos (0.6.0)
   i18n_extra.py    catalán, gallego, euskera y portugués (0.5.0)
   startup.py       abrir al iniciar Windows
   paths.py         carpeta de datos del usuario
@@ -304,6 +341,7 @@ wifiquien/
     dialogs.py       ficha de aparato y test
     window.py        ventana principal, menú lateral y bandeja
     pages_*.py       páginas (panel, red, conexión, tráfico, seguridad, aprender, ajustes)
+wifiquien_gateway/ WifiQuién Gateway para Linux (nftables, dnsmasq, API con token) (0.6.0)
 packaging/         .exe, instalador de Windows, paquete de Linux e icono
 ```
 

@@ -88,6 +88,21 @@ _T: dict[str, tuple[str, str, str, str]] = {
     "Bienvenida": ("Benvinguda", "Benvida", "Ongi etorri", "Boas-vindas"),
     "Calidad de la línea": ("Qualitat de la línia", "Calidade da liña", "Linearen kalitatea", "Qualidade da linha"),
     "Seguridad del wifi": ("Seguretat del wifi", "Seguridade da wifi", "Wifiaren segurtasuna", "Segurança do wi-fi"),
+    # 0.6.0
+    "DASHBOARD": ("TAULER", "PANEL", "PANELA", "PAINEL"),
+    "ANALÍTICA": ("ANALÍTICA", "ANALÍTICA", "ANALITIKA", "ANÁLISE"),
+    "ADMINISTRACIÓN": ("ADMINISTRACIÓ", "ADMINISTRACIÓN", "ADMINISTRAZIOA", "ADMINISTRAÇÃO"),
+    "Inicio": ("Inici", "Inicio", "Hasiera", "Início"),
+    "Resumen de red": ("Resum de la xarxa", "Resumo da rede", "Sarearen laburpena", "Resumo da rede"),
+    "Multi-red": ("Multixarxa", "Multirrede", "Sare anitzak", "Multirrede"),
+    "Auditoría": ("Auditoria", "Auditoría", "Auditoria", "Auditoria"),
+    "Reglas": ("Regles", "Regras", "Arauak", "Regras"),
+    "Bloqueos programados": ("Bloquejos programats", "Bloqueos programados", "Programatutako blokeoak",
+                             "Bloqueios programados"),
+    "Configuración": ("Configuració", "Configuración", "Konfigurazioa", "Configuração"),
+    "Privacidad": ("Privadesa", "Privacidade", "Pribatutasuna", "Privacidade"),
+    "Preferencias": ("Preferències", "Preferencias", "Hobespenak", "Preferências"),
+    "Diagnóstico": ("Diagnòstic", "Diagnóstico", "Diagnostikoa", "Diagnóstico"),
 }
 
 LANGS = {"ca": 0, "gl": 1, "eu": 2, "pt": 3}

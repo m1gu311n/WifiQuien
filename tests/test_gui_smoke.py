@@ -77,10 +77,10 @@ class TestGuiSmoke(unittest.TestCase):
             self.app.processEvents()
         i18n.set_language("en")
         win.retranslate()
-        self.assertEqual(win._nav_items["home"].text().strip(), "Dashboard")
+        self.assertEqual(win._nav_items["home"].text().strip(), "Home")
         i18n.set_language("gl")
         win.retranslate()
-        self.assertEqual(win._nav_items["settings"].text().strip(), "Axustes")
+        self.assertEqual(win._nav_items["settings"].text().strip(), "Configuración")
         i18n.set_language("es")
         win.retranslate()
 

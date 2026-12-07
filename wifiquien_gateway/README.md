@@ -1,0 +1,92 @@
+# WifiQuién Gateway
+
+Control **real** de acceso (bloquear, pausar, limitar la velocidad, filtrar dominios y horarios) para los
+aparatos cuyo tráfico **pasa por** este equipo Linux.
+
+> **Lo que no puede hacer.** El gateway solo controla el tráfico que lo atraviesa. Si lo instalas en un PC
+> cualquiera de tu red, no bloquea a nadie: el tráfico de los demás aparatos va directo al router. Tiene que
+> ser el router de la red (o estar en medio, como puente). Nunca usa desautenticación wifi, ARP spoofing ni
+> ninguna técnica de interferencia.
+
+## Montajes que funcionan
+
+1. **Linux como router**: una Raspberry Pi o un mini-PC con dos interfaces (WAN hacia el router de la
+   operadora, LAN hacia un punto de acceso wifi o un switch). Los aparatos se conectan a ese wifi/switch.
+2. **Router con OpenWrt**: OpenWrt es Linux con nftables. Se puede instalar el gateway (Python 3) o usar el
+   adaptador OpenWrt de la aplicación, que habla con la API ubus/rpcd del router (experimental).
+
+En ambos casos, comprueba que el reenvío está activo: `sysctl net.ipv4.ip_forward` debe valer 1.
+
+## Instalación
+
+Requisitos: Linux, Python 3.10 o superior, `nftables`, permisos de root (o `CAP_NET_ADMIN`). Opcional:
+`dnsmasq` sirviendo DNS a la red, para el filtro de dominios.
+
+```sh
+sudo python3 -m wifiquien_gateway check --backend nftables
+sudo python3 -m wifiquien_gateway init --protect AA:BB:CC:DD:EE:FF   # MAC que nunca se podrán bloquear
+sudo python3 -m wifiquien_gateway serve --listen 192.168.1.2 --port 8787 --lan-if br-lan \
+     --dnsmasq-file /etc/dnsmasq.d/wifiquien-bloqueos.conf
+```
+
+`--listen` debe ser la IP de la **LAN** del gateway. No abras nunca ese puerto hacia Internet: la API va por
+HTTP (sin TLS) y está pensada para la red local.
+
+En WifiQuién: **Administración → Gateway**, elige «WifiQuién Gateway», escribe la dirección
+(`http://192.168.1.2:8787`) y el token (`sudo python3 -m wifiquien_gateway token`). El token se guarda
+cifrado con DPAPI en Windows.
+
+### Servicio systemd (ejemplo)
+
+```ini
+[Unit]
+Description=WifiQuién Gateway
+After=network-online.target nftables.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m wifiquien_gateway serve --listen 192.168.1.2 --lan-if br-lan
+WorkingDirectory=/opt/wifiquien
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## Qué hace exactamente
+
+| Acción | Cómo se aplica | Cómo se verifica |
+| --- | --- | --- |
+| Sin Internet (`internet`) / pausa (`pausa`) | nftables, cadena `forward`: se descarta lo que entra por la LAN con esa MAC | `nft list table inet wifiquien` contiene la regla |
+| Sin red (`red_completa`) | además, cadena `input`: tampoco puede usar el DNS/DHCP del gateway | igual |
+| Límite de velocidad | la conexión se marca (`ct mark`) y se descarta lo que supera la tasa (bajada y subida juntas) | igual |
+| Filtro DNS | `address=/dominio/0.0.0.0` y `::` en un archivo de dnsmasq, y se recarga dnsmasq | — |
+| Horarios | se guardan en el gateway y se reevalúan cada 30 s; **se cumplen aunque WifiQuién esté cerrado** | — |
+| Bloqueos temporales | caducan solos en el gateway | — |
+
+La tabla `inet wifiquien` se carga de forma atómica (`nft -f -`), así que nunca queda a medias y no toca
+otras tablas del sistema. Al arrancar, el gateway relee `estado.json` y vuelve a aplicar todo.
+
+Limitaciones honestas:
+- Un aparato que cambie su MAC (MAC aleatoria) escapa a las reglas por MAC.
+- El filtro DNS no afecta a quien use otro servidor DNS o DNS cifrado (DoH/DoT).
+- El límite de velocidad es una vigilancia simple (descarta paquetes): funciona, pero no es un QoS fino.
+- Probado con el backend de **simulación** (`--backend simulacion`) en pruebas automáticas. **No se ha probado
+  todavía en un equipo Linux real con nftables.**
+
+## API
+
+Todas las rutas exigen `Authorization: Bearer <token>`. Prefijo `/api/v1`.
+
+| Método y ruta | Cuerpo | Respuesta |
+| --- | --- | --- |
+| `GET /status` | — | versión, backend, problemas, última aplicación |
+| `GET /rules` | — | reglas, horarios, dominios, lo efectivo ahora y lo realmente cargado |
+| `POST /block` | `{mac, scope, minutes?, name?}` | regla y si se aplicó |
+| `POST /unblock` | `{mac}` | si se quitó |
+| `POST /limit` | `{mac, kbit|null}` | si se aplicó |
+| `PUT /dns` | `{domains: [...]}` | número de dominios |
+| `POST /schedules` | `{mac, scope, start, end, days?, date_from?, date_to?, name?}` | horario creado |
+| `DELETE /schedules/<id>` | — | — |
+| `GET /verify/<mac>` | — | ámbito esperado, reglas cargadas y `verified` |
+
+Los días se escriben `L,M,X,J,V,S,D` (vacío = todos). Una franja como `22:00`–`07:00` cruza la medianoche.

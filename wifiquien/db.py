@@ -18,7 +18,7 @@ from wifiquien.classify import label as type_label
 from wifiquien.paths import data_dir
 from wifiquien.scanner import Device
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -150,6 +150,82 @@ CREATE TABLE IF NOT EXISTS ip_claims (
     mac TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ip_claims_net_ip ON ip_claims(network, ip, at);
+CREATE TABLE IF NOT EXISTS metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    value REAL,
+    unit TEXT NOT NULL,
+    device_key TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL,
+    method TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    reliability REAL NOT NULL DEFAULT 1.0
+);
+CREATE INDEX IF NOT EXISTS metrics_q ON metrics(network, metric, at);
+CREATE INDEX IF NOT EXISTS metrics_dev ON metrics(network, device_key, metric, at);
+CREATE TABLE IF NOT EXISTS metrics_hourly (
+    network TEXT NOT NULL,
+    hour TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    device_key TEXT NOT NULL DEFAULT '',
+    n INTEGER NOT NULL,
+    total REAL NOT NULL,
+    vmin REAL,
+    vmax REAL,
+    unit TEXT NOT NULL,
+    PRIMARY KEY (network, hour, metric, device_key)
+);
+CREATE TABLE IF NOT EXISTS anomalies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    device_key TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    score INTEGER NOT NULL,
+    explanations TEXT NOT NULL,
+    advice TEXT NOT NULL,
+    dedup TEXT NOT NULL,
+    reviewed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS anomalies_net ON anomalies(network, at);
+CREATE TABLE IF NOT EXISTS networks (
+    network TEXT PRIMARY KEY,
+    name TEXT,
+    control_backend TEXT,
+    gateway_url TEXT,
+    notes TEXT,
+    created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    mac TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+    days TEXT,
+    date_from TEXT,
+    date_to TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created TEXT NOT NULL,
+    last_action TEXT
+);
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    period TEXT NOT NULL,
+    since TEXT NOT NULL,
+    until TEXT NOT NULL,
+    path TEXT
+);
 CREATE TABLE IF NOT EXISTS speedtests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     network TEXT NOT NULL,
@@ -169,6 +245,8 @@ EXTRA_COLUMNS = {
                 ("owner", "TEXT"), ("critical", "INTEGER NOT NULL DEFAULT 0")],
     "events": [("detail", "TEXT")],
     "latency": [("loss_pct", "REAL"), ("jitter_ms", "REAL")],
+    # 0.6.0: tipo de bloqueo, mecanismo y caducidad (pausas)
+    "access_rules": [("scope", "TEXT"), ("backend", "TEXT"), ("expires_at", "TEXT")],
 }
 
 # Tipos de evento del historial
@@ -341,7 +419,7 @@ def _minutes_between(start_iso: str, end_iso: str) -> str:
     return f"{secs // 3600} h {secs % 3600 // 60} min"
 
 
-class Store:
+class Store:  # noqa: D101 (los métodos de la 0.6.0 están en Store06Mixin)
     def __init__(self, path: Path | str | None = None):
         self.path = Path(path) if path else default_path()
         self.conn = sqlite3.connect(self.path)
@@ -996,3 +1074,217 @@ class Store:
                             d.vendor or "", "Sí" if d.known else "No", d.trust or "", ", ".join(d.tags),
                             d.owner or "", "Sí" if d.critical else "No", ports, d.notes or "", d.first_seen, d.last_seen])
         return len(devs)
+
+
+# =========================================================================== 0.6.0
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+class Store06Mixin:
+    """Métricas, anomalías, redes, horarios, informes y retención (se añade a Store)."""
+
+    # --- métricas -------------------------------------------------------------
+    def add_metrics(self, rows: list[tuple]) -> int:
+        """rows: (network, at, metric, value, unit, device_key, source, method, kind, reliability)."""
+        if not rows:
+            return 0
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO metrics(network, at, metric, value, unit, device_key, source, method, kind, reliability) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)", rows)
+        return len(rows)
+
+    def metric_rows(self, network: str, metric: str, since: str, until: str | None = None,
+                    device_key: str | None = None) -> list[sqlite3.Row]:
+        sql = "SELECT * FROM metrics WHERE network=? AND metric=? AND at>=?"
+        args: list = [network, metric, since]
+        if until:
+            sql += " AND at<?"
+            args.append(until)
+        if device_key is not None:
+            sql += " AND device_key=?"
+            args.append(device_key)
+        return self.conn.execute(sql + " ORDER BY at", args).fetchall()
+
+    def metric_names(self, network: str) -> list[str]:
+        return [r[0] for r in self.conn.execute("SELECT DISTINCT metric FROM metrics WHERE network=? ORDER BY 1",
+                                                (network,))]
+
+    def rollup_metrics(self, older_than: str) -> int:
+        """Agrega por hora las métricas anteriores a `older_than` y borra las filas en bruto."""
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO metrics_hourly(network, hour, metric, device_key, n, total, vmin, vmax, unit) "
+                "SELECT network, substr(at,1,13), metric, device_key, COUNT(value), COALESCE(SUM(value),0), "
+                "MIN(value), MAX(value), MAX(unit) FROM metrics WHERE at<? AND value IS NOT NULL "
+                "GROUP BY network, substr(at,1,13), metric, device_key "
+                "ON CONFLICT(network, hour, metric, device_key) DO UPDATE SET n=n+excluded.n, "
+                "total=total+excluded.total, vmin=MIN(vmin, excluded.vmin), vmax=MAX(vmax, excluded.vmax)",
+                (older_than,))
+            cur = self.conn.execute("DELETE FROM metrics WHERE at<?", (older_than,))
+        return cur.rowcount
+
+    def hourly(self, network: str, metric: str, since_hour: str, device_key: str = "") -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM metrics_hourly WHERE network=? AND metric=? AND hour>=? AND device_key=? ORDER BY hour",
+            (network, metric, since_hour, device_key)).fetchall()
+
+    def apply_retention(self, raw_days: int = 14, history_days: int = 400) -> dict[str, int]:
+        """Limpieza automática: detalle a horas pasado `raw_days`; todo lo demás se borra pasado `history_days`."""
+        from datetime import timedelta
+
+        now = datetime.now()
+        out = {"agregadas": self.rollup_metrics(_iso(now - timedelta(days=raw_days)))}
+        old = _iso(now - timedelta(days=history_days))
+        with self.conn:
+            for table, col in (("metrics_hourly", "hour"), ("anomalies", "at"), ("events", "at"),
+                               ("alerts", "at"), ("scans", "at"), ("speedtests", "at"), ("traffic", "at"),
+                               ("access_log", "at"), ("reports", "at")):
+                try:
+                    out[table] = self.conn.execute(f"DELETE FROM {table} WHERE {col}<?", (old,)).rowcount
+                except sqlite3.OperationalError:
+                    pass
+            self.conn.execute("DELETE FROM scan_devices WHERE scan_id NOT IN (SELECT id FROM scans)")
+        return out
+
+    # --- metadatos de bloqueos -----------------------------------------------
+    def set_access_meta(self, network: str, mac: str, scope: str | None, backend: str | None,
+                        expires_at: str | None) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE access_rules SET scope=?, backend=?, expires_at=? WHERE network=? AND mac=?",
+                              (scope, backend, expires_at, network, mac.upper()))
+
+    # --- anomalías ------------------------------------------------------------
+    def add_anomaly(self, network: str, a) -> bool:
+        """Guarda una anomalía si no hay otra igual sin revisar en las últimas 24 h."""
+        from datetime import timedelta
+
+        since = _iso(datetime.now() - timedelta(hours=24))
+        dup = self.conn.execute("SELECT 1 FROM anomalies WHERE network=? AND dedup=? AND (reviewed=0 OR at>=?)",
+                                (network, a.dedup, since)).fetchone()
+        if dup:
+            return False
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO anomalies(network, at, kind, device_key, title, evidence, reason, confidence, score, "
+                "explanations, advice, dedup) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (network, a.at, a.kind, a.device_key or "", a.title, json.dumps(a.evidence, ensure_ascii=False),
+                 a.reason, a.confidence, a.score, json.dumps(a.explanations, ensure_ascii=False), a.advice, a.dedup))
+        return True
+
+    def anomalies(self, network: str, days: float = 30, only_open: bool = False) -> list[sqlite3.Row]:
+        from datetime import timedelta
+
+        since = _iso(datetime.now() - timedelta(days=days))
+        sql = "SELECT * FROM anomalies WHERE network=? AND at>=?" + (" AND reviewed=0" if only_open else "")
+        return self.conn.execute(sql + " ORDER BY at DESC", (network, since)).fetchall()
+
+    def review_anomaly(self, anomaly_id: int) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE anomalies SET reviewed=1 WHERE id=?", (anomaly_id,))
+
+    # --- redes ------------------------------------------------------------------
+    def ensure_network(self, network: str) -> None:
+        with self.conn:
+            self.conn.execute("INSERT OR IGNORE INTO networks(network, created) VALUES(?,?)", (network, _now()))
+
+    def network_profile(self, network: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM networks WHERE network=?", (network,)).fetchone()
+
+    def set_network_profile(self, network: str, **fields) -> None:
+        allowed = {"name", "control_backend", "gateway_url", "notes"}
+        bad = set(fields) - allowed
+        if bad:
+            raise ValueError(f"campos no válidos: {bad}")
+        self.ensure_network(network)
+        with self.conn:
+            for k, v in fields.items():
+                self.conn.execute(f"UPDATE networks SET {k}=? WHERE network=?",
+                                  ((str(v).strip()[:120] or None) if v is not None else None, network))
+
+    def known_networks(self) -> list[dict]:
+        nets = {r[0] for r in self.conn.execute("SELECT DISTINCT network FROM devices")}
+        nets |= {r[0] for r in self.conn.execute("SELECT network FROM networks")}
+        out = []
+        for net in sorted(nets):
+            prof = self.network_profile(net)
+            last = self.conn.execute("SELECT at, device_count FROM scans WHERE network=? ORDER BY id DESC LIMIT 1",
+                                     (net,)).fetchone()
+            out.append({
+                "network": net, "name": prof["name"] if prof else None,
+                "backend": prof["control_backend"] if prof else None,
+                "devices": self.conn.execute("SELECT COUNT(*) FROM devices WHERE network=?", (net,)).fetchone()[0],
+                "last_scan": last["at"] if last else None, "online": last["device_count"] if last else 0,
+                "scans": self.conn.execute("SELECT COUNT(*) FROM scans WHERE network=?", (net,)).fetchone()[0],
+                "open_alerts": self.conn.execute("SELECT COUNT(*) FROM alerts WHERE network=? AND reviewed=0",
+                                                 (net,)).fetchone()[0],
+            })
+        return out
+
+    # --- horarios de bloqueo ------------------------------------------------------
+    def schedules(self, network: str) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM schedules WHERE network=? ORDER BY id", (network,)).fetchall()
+
+    def add_schedule(self, network: str, mac: str, name: str, kind: str, start_time: str | None = None,
+                     end_time: str | None = None, days: str | None = None, date_from: str | None = None,
+                     date_to: str | None = None) -> int:
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO schedules(network, mac, name, kind, start_time, end_time, days, date_from, date_to, "
+                "created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (network, mac, name[:80], kind, start_time, end_time, days, date_from, date_to, _now()))
+        return cur.lastrowid
+
+    def set_schedule_enabled(self, schedule_id: int, enabled: bool) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE schedules SET enabled=? WHERE id=?", (int(enabled), schedule_id))
+
+    def set_schedule_action(self, schedule_id: int, action: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE schedules SET last_action=? WHERE id=?", (action, schedule_id))
+
+    def delete_schedule(self, schedule_id: int) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM schedules WHERE id=?", (schedule_id,))
+
+    # --- informes ---------------------------------------------------------------
+    def record_report(self, network: str, period: str, since: str, until: str, path: str | None) -> None:
+        with self.conn:
+            self.conn.execute("INSERT INTO reports(network, at, period, since, until, path) VALUES(?,?,?,?,?,?)",
+                              (network, _now(), period, since, until, path))
+
+    def reports(self, network: str, limit: int = 50) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM reports WHERE network=? ORDER BY id DESC LIMIT ?",
+                                 (network, limit)).fetchall()
+
+    def last_report(self, network: str, period: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM reports WHERE network=? AND period=? ORDER BY id DESC LIMIT 1",
+                                 (network, period)).fetchone()
+
+    # --- privacidad -----------------------------------------------------------------
+    def integrity(self) -> str:
+        return self.conn.execute("PRAGMA integrity_check").fetchone()[0]
+
+    def table_counts(self) -> dict[str, int]:
+        tables = [r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY 1")]
+        return {t: self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables
+                if not t.startswith("sqlite_")}
+
+    def delete_network_data(self, network: str) -> None:
+        """Borra todo lo guardado de una red (no toca los ajustes generales)."""
+        with self.conn:
+            ids = [r[0] for r in self.conn.execute("SELECT id FROM scans WHERE network=?", (network,))]
+            self.conn.executemany("DELETE FROM scan_devices WHERE scan_id=?", [(i,) for i in ids])
+            for table in ("devices", "scans", "events", "outages", "sec_alerts", "latency", "alerts", "audits",
+                          "risk_status", "traffic", "access_rules", "access_log", "ip_claims", "metrics",
+                          "metrics_hourly", "anomalies", "networks", "schedules", "reports", "speedtests"):
+                try:
+                    self.conn.execute(f"DELETE FROM {table} WHERE network=?", (network,))
+                except sqlite3.OperationalError:
+                    pass
+
+
+for _name, _fn in list(vars(Store06Mixin).items()):
+    if callable(_fn) and not _name.startswith("__"):
+        setattr(Store, _name, _fn)

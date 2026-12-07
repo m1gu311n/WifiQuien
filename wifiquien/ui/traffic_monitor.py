@@ -100,6 +100,11 @@ class TrafficMonitor(QObject):
             if acc[2] > 0:
                 try:
                     self.main.store.record_traffic(str(local.network), scope, int(acc[0]), int(acc[1]), acc[2])
+                    from wifiquien import analytics as AN
+
+                    AN.Engine(self.main.store, str(local.network)).collect([AN.TrafficDeltaProvider(
+                        scope, traffic.Delta(int(acc[0]), int(acc[1]), acc[2]),
+                        source=AN.SRC_ROUTER if scope == "internet" else AN.SRC_LOCAL)])
                 except Exception:  # noqa: BLE001  (base cerrada al salir)
                     pass
             self.pending[scope] = [0, 0, 0.0]

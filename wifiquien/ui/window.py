@@ -19,6 +19,7 @@ from wifiquien import (
     APP_NAME, __version__, access, alerts, audit, classify, host_security, i18n, intrusion, ipv6, lab, learn, monitor,
     mqtt, oui, privacy, public_ip, report, router_check, routers, secret, security, upnp, wifi_quality,
 )
+from wifiquien import analytics as AN, anomaly, device_intel, netreport, schedules
 from wifiquien.db import Store, StoredDevice
 from wifiquien.i18n import t
 from wifiquien.net import LocalNetwork, detect
@@ -37,36 +38,54 @@ from wifiquien.ui.pages_extra import CommandPalette, PeoplePage, ReservationsDia
 from wifiquien.ui.pages_net import DevicesPage, HistoryPage, MapPage, PresencePage
 from wifiquien.ui.pages_sec import RouterPage, SecurityPage
 from wifiquien.ui.pages_settings import SettingsPage
+from wifiquien.ui.pages_pro import (
+    AnomalyPage, DeviceIntelPage, GatewayPage, InstallDiagPage, NetworksPage, OverviewPage, PerformancePage,
+    PreferencesPage, PrivacyPage, ReportsPage, RulesPage, SchedulesPage,
+)
 
 ICON_FILE = Path(__file__).resolve().parent.parent / "data" / "wifiquien.png"
 
 NAV = [
-    ("section", "INICIO"),
-    ("home", "home", "Panel de control"),
+    ("section", "DASHBOARD"),
+    ("home", "home", "Inicio"),
+    ("overview", "speed", "Resumen de red"),
     ("section", "MI RED"),
     ("devices", "devices", "Dispositivos"),
     ("map", "map", "Mapa de red"),
+    ("networks", "router", "Multi-red"),
     ("history", "history", "Historial"),
     ("presence", "presence", "Presencia"),
     ("people", "people", "Personas"),
-    ("section", "MONITORIZACIÓN"),
-    ("wifi", "wifi", "Calidad del wifi"),
+    ("section", "ANALÍTICA"),
+    ("traffic", "traffic", "Traffic Intelligence"),
+    ("performance", "speed", "Network Performance"),
+    ("device_intel", "devices", "Device Intelligence"),
+    ("anomalies", "intrusion", "Anomaly Detection"),
+    ("reports", "history", "Network Reports"),
     ("connection", "speed", "Velocidad y cortes"),
-    ("traffic", "traffic", "Monitor de tráfico"),
+    ("wifi", "wifi", "Calidad del wifi"),
     ("section", "SEGURIDAD"),
+    ("audit", "audit", "Auditoría"),
     ("intrusion", "intrusion", "Detector de intrusos"),
-    ("audit", "audit", "Auditoría de seguridad"),
     ("alerts", "bell", "Alertas"),
     ("access", "lock", "Control de acceso"),
+    ("section", "ADMINISTRACIÓN"),
     ("router", "router", "Router"),
+    ("gateway", "router", "Gateway"),
+    ("rules", "lock", "Reglas"),
+    ("schedules", "history", "Bloqueos programados"),
     ("section", "SISTEMA"),
+    ("settings", "settings", "Configuración"),
+    ("privacy", "lock", "Privacidad"),
+    ("preferences", "settings", "Preferencias"),
+    ("diagnostics", "audit", "Diagnóstico"),
     ("learn", "learn", "Aprender"),
-    ("settings", "settings", "Ajustes"),
 ]
 # páginas que viven dentro de otra (clave -> (página que la contiene, pestaña))
 EMBEDDED = {"security": ("audit", 1)}
 
 MONITOR_EVERY_MS = 60_000
+ADMIN_EVERY_MS = 60_000
 
 
 def _scan_job(progress=None):
@@ -110,6 +129,10 @@ class MainWindow(QMainWindow):
         self.lab_mode = False
         self.mqtt_session_password: str | None = None
         self._public_ip_busy = False
+        self.gateway_status: dict | None = None
+        self.gateway_error: str | None = None
+        self._gateway_busy = False
+        self._last_retention = None
         self._load_router_cache()
         theme.apply(QApplication.instance(), self.store.get_setting("theme", "claro"))
 
@@ -130,6 +153,9 @@ class MainWindow(QMainWindow):
         self.apply_alert_settings()
         self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
         QShortcut(QKeySequence("Ctrl+K"), self, self.open_palette)
+        self.admin_timer = QTimer(self)
+        self.admin_timer.timeout.connect(self.run_admin_tick)
+        self.admin_timer.start(ADMIN_EVERY_MS)
         self.refresh_all()
 
     def _build_ui(self, current: str = "home") -> None:
@@ -159,6 +185,10 @@ class MainWindow(QMainWindow):
             "intrusion": IntrusionPage(self), "security": security_page, "audit": AuditPage(self, security_page),
             "alerts": AlertsPage(self), "access": AccessPage(self), "router": RouterPage(self),
             "learn": LearnPage(self), "settings": SettingsPage(self),
+            "overview": OverviewPage(self), "networks": NetworksPage(self), "performance": PerformancePage(self),
+            "device_intel": DeviceIntelPage(self), "anomalies": AnomalyPage(self), "reports": ReportsPage(self),
+            "gateway": GatewayPage(self), "rules": RulesPage(self), "schedules": SchedulesPage(self),
+            "privacy": PrivacyPage(self), "preferences": PreferencesPage(self), "diagnostics": InstallDiagPage(self),
         }
         for key, page in self.pages.items():
             if key not in EMBEDDED:
@@ -430,6 +460,7 @@ class MainWindow(QMainWindow):
         self.ipv6_info = v6
         started = self.now_iso()
         self.devices = self.store.record_scan(network, found)
+        self.store.ensure_network(network)
         self._attach_ipv6()
         if self.last_speed is None:
             speeds = self.store.speeds(network, 1)
@@ -438,16 +469,17 @@ class MainWindow(QMainWindow):
         raised = intrusion.record_security_issues(self.alerts, network, issues)
         raised += intrusion.analyze(self.store, self.alerts, network, self.devices, started,
                                     self.store.get_setting("sensitivity", intrusion.NORMAL))
-        for mac, name, status in access.verify(self.store, network):
+        for mac, name, status in access.verify(self.store, network, self._verify_adapter()):
             a = self.alerts.raise_alert(
                 network, alerts.CAT_ACCESS, alerts.MEDIUM if status == access.STILL_SEEN else alerts.INFO,
                 f"{name}: {t(access.STATUS_LABEL[status])}",
                 detail=f"MAC {mac}", reason=t("Comprobado con los escaneos posteriores al bloqueo."),
                 advice=(t("El bloqueo no está funcionando: revisa el filtro del router o cambia la contraseña del wifi.")
-                        if status == access.STILL_SEEN else t("No hace falta hacer nada.")),
+                        if status in (access.STILL_SEEN, access.FAILED) else t("No hace falta hacer nada.")),
                 dedup=f"access:{mac}:{status}")
             if a:
                 raised.append(a)
+        raised += self._analytics_after_scan(network)
         raised += intrusion.critical_missing(self.store, self.alerts, network, self.devices)
         raised += intrusion.record_ip_conflicts(self.store, self.alerts, network, found)
         if not self.lab_mode:
@@ -612,6 +644,9 @@ class MainWindow(QMainWindow):
             net = str(self.local.network)
             self.store.record_latency(net, state.router_ms, state.internet_ms,
                                       loss_pct=state.loss_pct, jitter_ms=state.jitter_ms)
+            eng = AN.Engine(self.store, net)
+            eng.collect([AN.LatencyProvider(state)])
+            self._raise_anomalies(net, anomaly.check_latency(eng))
             notice = self.store.record_connectivity(net, state.status)
             if notice:
                 self.notify(APP_NAME, notice, warning=state.status != monitor.OK)
@@ -672,7 +707,141 @@ class MainWindow(QMainWindow):
         )
 
     def router_adapter(self) -> routers.RouterAdapter:
-        return routers.adapter_for(self.router_env())
+        """Adaptador según el método de control elegido para esta red (Gateway y control)."""
+        env = self.router_env()
+        prof = self.store.network_profile(str(self.local.network)) if self.local else None
+        backend = prof["control_backend"] if prof else None
+        net = str(self.local.network) if self.local else ""
+        if backend == "gateway" and prof["gateway_url"]:
+            client = self._gateway_client(prof["gateway_url"], net)
+            if client is not None:
+                return routers.GatewayAdapter(env, client, self.gateway_status)
+        if backend == "openwrt":
+            user = self.store.get_setting(f"openwrt_user:{net}", "")
+            enc = self.store.get_setting(f"openwrt_pass:{net}", "")
+            try:
+                pwd = secret.unprotect(enc) if enc else ""
+            except Exception:  # noqa: BLE001
+                pwd = ""
+            return routers.OpenWrtAdapter(env, user, pwd)
+        return routers.adapter_for(env)
+
+    def _gateway_client(self, url: str, net: str):
+        from wifiquien import gateway_client
+
+        enc = self.store.get_setting(f"gateway_token:{net}", "")
+        try:
+            token = secret.unprotect(enc) if enc else ""
+            return gateway_client.GatewayClient(url, token) if token else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def refresh_gateway_status(self, done=None) -> None:
+        """Pregunta al gateway su estado (en segundo plano). Sin respuesta = sin control automático."""
+        prof = self.store.network_profile(str(self.local.network)) if self.local else None
+        client = self._gateway_client(prof["gateway_url"], str(self.local.network)) \
+            if prof and prof["gateway_url"] else None
+        if client is None or self._gateway_busy:
+            self.gateway_error = None if client else t("Falta la dirección o el token del gateway.")
+            if done:
+                done()
+            return
+        self._gateway_busy = True
+
+        def ok(st):
+            self._gateway_busy = False
+            self.gateway_status, self.gateway_error = st, None
+            if done:
+                done()
+
+        def fail(msg):
+            self._gateway_busy = False
+            self.gateway_status, self.gateway_error = None, msg
+            if done:
+                done()
+
+        run_in_thread(self, client.status, on_done=ok, on_fail=fail)
+
+    def _verify_adapter(self):
+        if self.lab_mode or not self.local:
+            return None
+        adapter = self.router_adapter()
+        return adapter if adapter.supports(routers.ACCESS) else None
+
+    def verify_access(self) -> None:
+        if not self.local:
+            return
+        net = str(self.local.network)
+        for mac, name, status in access.verify(self.store, net, self._verify_adapter()):
+            self.alerts.raise_alert(net, alerts.CAT_ACCESS, alerts.MEDIUM if status in (
+                access.FAILED, access.STILL_SEEN) else alerts.INFO, f"{name}: {t(access.STATUS_LABEL[status])}",
+                detail=f"MAC {mac}", dedup=f"access:{mac}:{status}")
+
+    def _analytics_after_scan(self, network: str) -> list:
+        """Métricas del escaneo + anomalías (aparatos de más, nuevos de madrugada, horas inusuales)."""
+        if self.lab_mode:
+            return []
+        eng = AN.Engine(self.store, network)
+        online = [d for d in self.devices if d.online]
+        found = anomaly.run_all(eng, current_devices=online, new_devices=[d for d in self.devices if d.is_new])
+        eng.collect([AN.ScanProvider(online)])
+        tl = device_intel.scan_timeline(self.store, network, 30)
+        for d in online:
+            if d.is_self or d.is_gateway:
+                continue
+            dev = device_intel.unusual_now(device_intel.profile(d.key, tl))
+            if dev:
+                found.append(anomaly.from_deviation(dev))
+        found += anomaly.check_traffic(eng)
+        return self._raise_anomalies(network, found)
+
+    def _raise_anomalies(self, network: str, found: list) -> list:
+        raised = []
+        for a in found:
+            if self.store.add_anomaly(network, a):
+                al = self.alerts.raise_alert(
+                    network, alerts.CAT_ANOMALY, alerts.LOW if a.confidence < 0.6 else alerts.MEDIUM, a.title,
+                    detail="; ".join(f"{k}: {v}" for k, v in a.evidence.items()), reason=a.reason, advice=a.advice,
+                    device_key=a.device_key or None, dedup=f"anomaly:{a.dedup}")
+                if al:
+                    raised.append(al)
+        return raised
+
+    def run_admin_tick(self) -> None:
+        """Cada minuto: horarios y bloqueos temporales; cada hora, informes programados; cada día, limpieza."""
+        if not self.local or self.lab_mode:
+            return
+        net = str(self.local.network)
+        try:
+            notes = schedules.tick(self.store, net, self.router_adapter())
+        except Exception as exc:  # noqa: BLE001
+            notes = [schedules.Notice("error", f"{t('Error en los horarios')}: {exc}")]
+        for n in notes:
+            self.notify(APP_NAME, n.text, warning=n.level != "info")
+            self.store.add_event(net, "bloqueo", n.text, "")
+        now = datetime.now()
+        if self._last_retention is None or now - self._last_retention > timedelta(hours=24):
+            self._last_retention = now
+            try:
+                self.store.apply_retention(int(self.store.get_setting("retention_raw_days", "14")),
+                                           int(self.store.get_setting("retention_days", "400")))
+            except Exception:  # noqa: BLE001
+                pass
+        if now.minute == 0 or not getattr(self, "_reports_checked", False):
+            self._reports_checked = True
+            for period in [p for p in self.store.get_setting("auto_reports", "").split(",") if p]:
+                if netreport.due(self.store, net, period):
+                    try:
+                        paths = netreport.generate(self.store, self.alerts, net, period)
+                        self.notify(APP_NAME, f"{t('Informe generado')}: {paths[0].name}")
+                    except Exception as exc:  # noqa: BLE001
+                        self.notify(APP_NAME, f"{t('No se pudo generar el informe')}: {exc}", warning=True)
+        prof = self.store.network_profile(net)
+        if prof and prof["control_backend"] == "gateway" and now.minute % 5 == 0:
+            self.refresh_gateway_status()
+        for key in ("rules", "schedules"):
+            if self.stack.currentWidget() is self.pages[key]:
+                self.pages[key].refresh()
 
     def own_macs(self) -> set[str]:
         macs = {self.local.mac} if self.local and self.local.mac else set()

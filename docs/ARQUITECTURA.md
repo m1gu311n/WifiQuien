@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.5.0)
+# WifiQuién: arquitectura técnica (0.6.0)
 
 ## Tecnología
 
@@ -77,12 +77,12 @@ wifiquien/
     pages_*.py      páginas
     pages_extra.py  piezas de la 0.5.0 (tarjetas, Personas, laboratorio, pcap, profesor, MQTT, asistente, Ctrl+K)
 docs/ARQUITECTURA.md  este documento
-tests/            pruebas automáticas (155), incluida una prueba de humo de la interfaz sin pantalla
+tests/            pruebas automáticas (196), incluida una prueba de humo de la interfaz sin pantalla
 .github/workflows pruebas en Windows/Linux/macOS y publicación de versiones (con firma opcional)
 packaging/        .exe, instalador de Windows y paquete de Linux
 ```
 
-## Base de datos (esquema 6)
+## Base de datos (esquema 7)
 
 Se migra sola desde cualquier versión anterior (`Store._migrate`, `EXTRA_COLUMNS`). Tablas nuevas en la 0.4.0:
 
@@ -103,8 +103,45 @@ IP). La latencia se guarda ahora 31 días (antes 7) para el expediente de la ope
 archivo (`laboratorio.db`) con el mismo esquema. Tipos de evento nuevos en
 `events`: `cambio_ip`, `cambio_mac`, `config`, `auditoria`, `bloqueo`, `desbloqueo`.
 
+Esquema 7 (0.6.0):
+
+| Tabla | Contenido |
+| --- | --- |
+| `metrics` | cada medición del Analytics Engine: red, fecha, métrica, valor, unidad, aparato, fuente, método, tipo (medido / calculado / estimado) y fiabilidad |
+| `metrics_hourly` | resumen por hora (n, suma, mínimo, máximo) de las métricas pasados N días |
+| `anomalies` | anomalías con evidencia (JSON), motivo, confianza, puntuación, explicaciones (JSON), recomendación y si está revisada |
+| `networks` | perfil de cada red: nombre, método de control (router / openwrt / gateway), dirección del gateway, notas |
+| `schedules` | horarios de bloqueo: MAC, ámbito, horas, días, fechas, activo, última acción |
+| `reports` | informes generados (periodo, desde, hasta, archivo) |
+
+Columnas nuevas en `access_rules`: `scope` (wifi / internet / red_completa / pausa), `backend` (qué lo aplicó) y
+`expires_at` (bloqueos temporales). Retención: las métricas en bruto se resumen por hora pasados 14 días
+(configurable) y todo se borra pasados 400 días (configurable en Sistema → Privacidad).
+
 Duplicados: la clave de un aparato es su MAC por red; los móviles con MAC privada se fusionan por nombre de red
 (y se registra un evento `cambio_mac`). Las alertas tienen una clave de duplicado y una ventana de silencio.
+
+## Analytics Engine (0.6.0)
+
+`analytics.py` es el único camino de entrada de las métricas. Cada `Measurement` lleva valor, fecha, aparato,
+fuente (`escaneo`, `ping`, `router`, `gateway`, `este_equipo`, `prueba_activa`), método, fiabilidad (0-1),
+unidad y tipo de dato:
+
+- **medido**: directamente de una fuente (ping, contadores);
+- **calculado**: a partir de medidas (medias, jitter, disponibilidad);
+- **estimado**: con supuestos (tiempo conectado a partir de escaneos);
+- **no disponible**: no hay fuente. No se guarda nunca y la interfaz lo dice así.
+
+Los proveedores (`LatencyProvider`, `ScanProvider`, `TrafficDeltaProvider`) leen las fuentes que ya existían;
+añadir una fuente es añadir un proveedor. Sobre el motor:
+
+| Módulo | Qué hace |
+| --- | --- |
+| `performance.py` | prueba activa (router, destinos configurables, tiempo de respuesta DNS) y análisis: disponibilidad, p95, microcortes, caídas, latencia elevada sostenida, pérdida recurrente, DNS, y si el problema es local o del proveedor |
+| `device_intel.py` | línea de tiempo de escaneos, sesiones y tiempo conectado (estimados), perfil horario, hora inusual y sistema operativo **solo con pruebas** (nombre, puertos, fabricante), con su evidencia |
+| `anomaly.py` | estadística robusta (mediana y MAD), mínimo 30 medidas de referencia; latencia, pérdida, aparatos de más, tráfico, nuevos de madrugada, muchos nuevos a la vez, hora inusual. Nunca lo llama «ataque»; siempre da varias explicaciones |
+| `diagnostics.py` | separa hechos (con fuente) de hipótesis (con confianza, evidencia y cómo comprobarlas) y apunta el tramo probable del cuello de botella (base del Bottleneck Finder) |
+| `netreport.py` | informes diario, semanal, mensual o de un periodo en HTML, PDF y CSV, y generación programada |
 
 ## Integración con routers
 
@@ -134,6 +171,30 @@ Para añadir una marca con API documentada: subclase de `RouterAdapter`, impleme
 `ACCESS`), `block`, `unblock` y `blocked`. El flujo de `access.py` ya aplica y comprueba el bloqueo en ese caso (hay
 un adaptador de prueba en `tests/test_v040.py`).
 
+### 0.6.0: ámbitos, OpenWrt y WifiQuién Gateway
+
+Un bloqueo tiene **ámbito**, y no son equivalentes:
+
+| Ámbito | Qué significa | Cómo se verifica |
+| --- | --- | --- |
+| `wifi` | filtro MAC del wifi en el router. **No afecta al cable** y puede no aplicarse a las dos bandas ni a la red de invitados | con los escaneos (deja de aparecer) |
+| `internet` / `pausa` | sin salida a Internet; el aparato **sigue en la red local** | preguntando al router/gateway si la regla está cargada; los escaneos no sirven |
+| `red_completa` | tampoco puede hablar con el router/gateway | adaptador automático; si no, escaneos |
+
+Estados: `pendiente`, `aplicado`, `verificado`, `fallido`, `sigue_conectado`, `retirando`. La interfaz nunca
+muestra «bloqueado» por haber pulsado un botón.
+
+| Adaptador | Ámbitos | Estado |
+| --- | --- | --- |
+| ZTE, TP-Link, ASUS, Huawei, genérico | `wifi` (guiado, a mano) | Sin API documentada |
+| `OpenWrtAdapter` | `internet`, `pausa` | ubus/rpcd documentado (`session.login`, `uci add/delete`, `uci apply` con reversión + `uci confirm`). **Sin probar en un router real**; marcado experimental |
+| `GatewayAdapter` | `internet`, `red_completa`, `pausa`, límite de velocidad, filtro DNS, horarios remotos | Probado con el backend de simulación; sin probar en Linux real |
+
+`schedules.py` ejecuta los horarios cada minuto: con el gateway los cumple el propio gateway (aunque la app
+esté cerrada); con OpenWrt los aplica la app mientras está abierta y recupera el estado al abrirse; con un
+router guiado solo avisa. El paquete `wifiquien_gateway/` (independiente, sin dependencias) está documentado
+en su [README](../wifiquien_gateway/README.md).
+
 Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación de fallos.
 
 ## Qué es real, qué es estimación y qué no está disponible
@@ -142,7 +203,7 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 | --- | --- |
 | Aparatos, IP, MAC, fabricante, nombre | Real (ARP, ping, mDNS, NetBIOS, base OUI) |
 | Tipo de aparato | Deducción a partir de fabricante, nombre y puertos; se puede corregir a mano |
-| Sistema operativo de otros aparatos | No disponible: no se afirma |
+| Sistema operativo de otros aparatos | Estimación solo con pruebas (nombre por defecto, puertos, fabricante), con confianza y evidencia; si no hay, «Desconocido» |
 | Tipo de conexión (wifi/cable) | Real solo para este equipo; para los demás se muestra «No determinado» |
 | Primera detección, última actividad, cambios de IP/MAC | Real (base de datos) |
 | Mapa de red | Real, pero solo dibuja la relación conocida (aparato ↔ router); no inventa topología |
@@ -166,12 +227,21 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 | Presencia por persona | Deducción a partir de si sus aparatos responden; inexacta con móviles en reposo |
 | Este equipo (cortafuegos, puertos, carpetas) | Real (órdenes del sistema, solo lectura) |
 | Carpetas compartidas en la red | Real (puertos 445/139 abiertos); no se comprueba SMBv1 ni contraseñas |
+| Tiempo conectado y sesiones | Estimación a partir de los escaneos (hueco máximo = 3 intervalos) |
+| Anomalías | Deducción estadística con evidencia y confianza; no se etiquetan como ataque |
+| Hechos / hipótesis del diagnóstico | Hechos medidos; hipótesis deducidas con confianza |
+| Tráfico de Internet en informes | Estimación integrando la velocidad medida en el tiempo |
+| Aplicaciones usadas o webs visitadas | No disponible: no se captura tráfico ajeno ni se deduce |
+| Bloqueo de Internet / pausa / límite | Real solo con OpenWrt (experimental) o WifiQuién Gateway, y solo para el tráfico que pasa por ellos |
+| Ediciones FREE / PRO / ADVANCED | Solo el mapa de funciones; edición de desarrollo con todo desbloqueado; sin pagos |
 | macOS | Experimental, sin probar en un Mac real |
 
 ## Seguridad interna
 
-- No se guarda ninguna contraseña del router. La única que se puede guardar es la del bróker MQTT, cifrada con
-  DPAPI (solo la descifra tu usuario de Windows en este equipo); en Linux y macOS no se guarda.
+- Contraseñas guardadas, siempre cifradas con DPAPI (solo las descifra tu usuario de Windows en este equipo): la
+  del bróker MQTT, la del usuario de OpenWrt y el token del gateway. La exportación de datos las excluye.
+- La API del gateway exige token (comparación en tiempo constante), valida MAC, ámbitos, dominios y tamaños, y
+  protege las MAC indicadas. Solo acepta direcciones de gateway privadas o de la red local.
 - La contraseña del wifi que se comprueba y la del QR de invitados solo están en memoria y se borran al salir de
   la página.
 - Entradas validadas: MAC (`access.normalize_mac`), niveles de confianza, gravedades, estados, etiquetas (longitud
@@ -185,7 +255,7 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 ```powershell
 py -m pip install PySide6
 py -m wifiquien gui                       # la ventana
-py -m unittest discover -s tests -v       # 155 pruebas (la de interfaz se ejecuta sin pantalla)
+py -m unittest discover -s tests -v       # 196 pruebas (la de interfaz se ejecuta sin pantalla)
 ```
 
 Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en
@@ -193,5 +263,8 @@ segundo plano), `sensitivity` (baja/normal/alta), `alert_cat:<categoría>` y `al
 0.5.0: `wizard_done`, `public_ip_check` / `public_ip` / `public_ip_since`, `contracted_down` / `contracted_up`,
 `isp_name`, `people_presence`, `report_private`, `bssids:<ssid>` (puntos de acceso conocidos), `mqtt_*`
 (`mqtt_password` cifrada con DPAPI) y `lab_step` (solo en `laboratorio.db`).
+
+0.6.0: `perf_targets`, `dashboard_widgets`, `auto_reports`, `retention_raw_days`, `retention_days`,
+`gateway_token:<red>` y `openwrt_pass:<red>` (cifrados), `openwrt_user:<red>`.
 
 Distribución (firma con SignPath, winget, macOS): [DISTRIBUCION.md](DISTRIBUCION.md).
