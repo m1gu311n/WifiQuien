@@ -11,7 +11,12 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QMenu, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from wifiquien import classify
+from PySide6.QtCore import QDate
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QDateEdit, QFileDialog, QMessageBox
+
+from wifiquien import APP_NAME, classify
+from wifiquien import db as dbm
 from wifiquien.db import JOINED, LEFT, NEW, PORTS
 from wifiquien.i18n import t
 from wifiquien.ui import theme
@@ -24,8 +29,10 @@ from wifiquien.util import ago
 if TYPE_CHECKING:
     from wifiquien.ui.window import MainWindow
 
-FILTERS = [("all", "Todos"), ("new", "Nuevos"), ("unknown", "Sin identificar"), ("known", "Conocidos"),
-           ("camera", "Cámaras"), ("watch", "Vigilados (presencia)")]
+FILTERS = [("all", "Todos"), ("active", "Activos"), ("inactive", "Inactivos"), ("new", "Nuevos"),
+           ("unknown", "Sin identificar"), ("known", "Conocidos"), ("trusted", "De confianza"),
+           ("untrusted", "Sin confianza"), ("camera", "Cámaras"), ("watch", "Vigilados (presencia)")]
+TRUST_TEXT = {"propio": "Propio", "confianza": "De confianza"}
 
 
 def _table(headers: list[str]) -> QTableWidget:
@@ -44,7 +51,8 @@ def _table(headers: list[str]) -> QTableWidget:
 
 
 class DevicesPage(Page):
-    COLS = ["Tipo", "Nombre", "Habitación", "Fabricante", "IP", "MAC", "Visto", "Estado"]
+    COLS = ["Tipo", "Nombre", "Etiquetas", "Fabricante", "IP", "MAC", "Conexión", "Confianza", "Primera vez",
+            "Última actividad", "Estado"]
 
     def __init__(self, main: "MainWindow"):
         super().__init__("Dispositivos", "Todo lo que está conectado a tu red ahora mismo. "
@@ -73,6 +81,9 @@ class DevicesPage(Page):
         self.room = QComboBox()
         self.room.currentIndexChanged.connect(self.apply_filter)
         bar.addWidget(self.room, 1)
+        self.offline = QCheckBox(t("Incluir desconectados"))
+        self.offline.toggled.connect(self.refresh)
+        bar.addWidget(self.offline)
         self.count = label("", "muted")
         bar.addWidget(self.count)
         self.lay.addLayout(bar)
@@ -86,14 +97,24 @@ class DevicesPage(Page):
         h.setMinimumSectionSize(70)
         self.table.setSortingEnabled(True)
         self.table.cellDoubleClicked.connect(self.open_row)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self.context_menu)
         self.lay.addWidget(self.table, 1)
         self.empty = EmptyState("📡", "Escaneando tu red…", "En unos segundos aparecerán aquí todos tus aparatos.")
         self.lay.addWidget(self.empty, 1)
         self.table.hide()
         self._rooms_cache: list[str] = []
 
+    def rows(self):
+        devs = list(self.main.devices)
+        if self.offline.isChecked() and self.main.local:
+            on = {d.key for d in devs}
+            devs += [d for d in self.main.store.devices(str(self.main.local.network)) if d.key not in on]
+        return devs
+
     def refresh(self) -> None:
-        devs = self.main.devices
+        devs = self.rows()
+        self._shown = {d.key: d for d in devs}
         self.empty.setVisible(not devs)
         self.table.setVisible(bool(devs))
         rooms = sorted({d.room for d in devs if d.room})
@@ -111,30 +132,50 @@ class DevicesPage(Page):
 
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(devs))
+        link = self.main.own_link()
         for r, d in enumerate(devs):
             if d.is_new:
                 state, lvl, key = t("Nuevo"), "riesgo", 0
-            elif not d.known:
-                state, lvl, key = t("Sin identificar"), "ojo", 1
+            elif not d.online:
+                state, lvl, key = t("Inactivo"), "info", 3
+            elif not d.identified:
+                state, lvl, key = t("No identificado"), "ojo", 1
             else:
-                state, lvl, key = t("Conocido"), "ok", 2
+                state, lvl, key = t("Activo"), "ok", 2
+            if d.trust in TRUST_TEXT:
+                trust, tl = t(TRUST_TEXT[d.trust]), "ok"
+            elif d.is_self or d.is_gateway:
+                trust, tl = t("Propio"), "ok"
+            elif d.known:
+                trust, tl = t("Conocido"), None
+            else:
+                trust, tl = t("Desconocido"), "ojo"
+            conn = t(link) if d.is_self else ("—" if d.is_gateway else t("No determinado"))
             seen = t("ahora") if d.online else d.seen_ago
             values = [
                 (f"{classify.icon(d.device_type)}  {classify.label(d.device_type)}", None, d.device_type),
                 (d.display_name + ("  👁" if d.watch else ""), None, d.display_name.lower()),
-                (d.room or "", None, (d.room or "~").lower()),
+                (", ".join(d.tags) + (f" · {d.room}" if d.room else ""), None, None),
                 (d.vendor or "", None, None),
                 (d.ip or "", None, ip_key(d.ip)),
                 (d.mac or "", None, None),
+                (conn, None, None),
+                (trust, tl, trust),
+                (d.first_seen.replace("T", " ")[:16], None, d.first_seen),
                 (seen, None, d.last_seen and -int(d.last_seen.replace("-", "").replace(":", "").replace("T", ""))),
                 ("●  " + state, lvl, key),
             ]
             for c, (text, level, sort) in enumerate(values):
                 item = colored_item(text, level, sort)
                 item.setData(Qt.UserRole, d.key)
+                if c == 6 and not d.is_self and not d.is_gateway:
+                    item.setToolTip(t("Desde fuera no se puede saber si un aparato usa wifi o cable: "
+                                      "WifiQuién no lo adivina."))
                 if c == 0 and d.is_camera:
                     item.setForeground(QColor(theme.WARN))
                     item.setToolTip(t("Parece una cámara. Míralas solo en redes tuyas o con permiso."))
+                if not d.online:
+                    item.setForeground(QColor(theme.FAINT))
                 if c in (4, 5):
                     f = item.font()
                     f.setFamily("Consolas")
@@ -149,7 +190,7 @@ class DevicesPage(Page):
         q = self.search.text().strip().lower()
         fid = self.filter.currentData()
         room = self.room.currentData() if self.room.isVisible() else None
-        by_key = {d.key: d for d in self.main.devices}
+        by_key = getattr(self, "_shown", {d.key: d for d in self.main.devices})
         shown = 0
         for r in range(self.table.rowCount()):
             item = self.table.item(r, 0)
@@ -157,10 +198,19 @@ class DevicesPage(Page):
             ok = d is not None
             if ok and q:
                 hay = " ".join(str(x or "") for x in (d.display_name, d.ip, d.mac, d.vendor, d.notes, d.room,
-                                                       d.hostname, classify.label(d.device_type))).lower()
+                                                       d.hostname, classify.label(d.device_type),
+                                                       " ".join(d.tags))).lower()
                 ok = q in hay
             if ok and fid == "new":
                 ok = d.is_new
+            elif ok and fid == "active":
+                ok = d.online
+            elif ok and fid == "inactive":
+                ok = not d.online
+            elif ok and fid == "trusted":
+                ok = d.trusted
+            elif ok and fid == "untrusted":
+                ok = not d.trusted
             elif ok and fid == "unknown":
                 ok = not d.known
             elif ok and fid == "known":
@@ -173,11 +223,41 @@ class DevicesPage(Page):
                 ok = d.room == room
             self.table.setRowHidden(r, not ok)
             shown += ok
-        total = len(self.main.devices)
+        total = len(by_key)
         self.count.setText(f"{shown} {t('de')} {total}" if shown != total else f"{total} {t('aparatos')}")
 
     def open_row(self, row: int, _col: int) -> None:
         self.main.open_device(self.table.item(row, 0).data(Qt.UserRole))
+
+    def context_menu(self, pos) -> None:
+        item = self.table.itemAt(pos)
+        if not item or not self.main.local:
+            return
+        key = item.data(Qt.UserRole)
+        d = getattr(self, "_shown", {}).get(key)
+        if not d:
+            return
+        net = str(self.main.local.network)
+        st = self.main.store
+        menu = QMenu(self)
+        menu.addAction(t("Abrir ficha"), lambda: self.main.open_device(key))
+        menu.addSeparator()
+        if not (d.is_self or d.is_gateway):
+            menu.addAction(t("Marcar como propio"), lambda: (st.set_trust(net, key, dbm.TRUST_OWN),
+                                                             self.main.reload_devices()))
+            menu.addAction(t("Marcar como de confianza"), lambda: (st.set_trust(net, key, dbm.TRUST_TRUSTED),
+                                                                   self.main.reload_devices()))
+            if d.trust:
+                menu.addAction(t("Quitar confianza"), lambda: (st.set_trust(net, key, None), self.main.reload_devices()))
+        menu.addSeparator()
+        if d.ip:
+            menu.addAction(t("Copiar IP"), lambda: QGuiApplication.clipboard().setText(d.ip))
+        if d.mac:
+            menu.addAction(t("Copiar MAC"), lambda: QGuiApplication.clipboard().setText(d.mac))
+        if not (d.is_self or d.is_gateway):
+            menu.addSeparator()
+            menu.addAction(t("Bloquear…"), lambda: self.main.pages["access"].start_block(key))
+        menu.exec(self.table.viewport().mapToGlobal(pos))
 
 
 class MapPage(Page):
@@ -188,28 +268,39 @@ class MapPage(Page):
         self.group = QCheckBox(t("Agrupar por habitación"))
         self.group.toggled.connect(self.refresh)
         self.header.add_action(self.group)
+        self.offline = QCheckBox(t("Mostrar desconectados"))
+        self.offline.toggled.connect(self.refresh)
+        self.header.add_action(self.offline)
         legend = QHBoxLayout()
         for color, text in [(theme.ACCENT, "Conocido"), (theme.WARN, "Sin identificar o cámara"),
-                            (theme.DANGER, "Nuevo")]:
+                            (theme.DANGER, "Nuevo"), (theme.FAINT, "Desconectado")]:
             dot = label("●")
             dot.setStyleSheet(f"color:{color}; font-size:12pt;")
             legend.addWidget(dot)
             legend.addWidget(label(t(text), "muted"))
             legend.addSpacing(12)
         legend.addStretch()
-        legend.addWidget(label(t("Rueda del ratón: zoom · arrastrar: mover"), "small"))
+        legend.addWidget(label(t("Solo se dibuja la relación que se conoce de verdad (cada aparato con el router). "
+                                 "Rueda: zoom · arrastrar: mover"), "small"))
         self.lay.addLayout(legend)
         self.map = NetworkMap(on_click=main.open_device)
         self.lay.addWidget(self.map, 1)
 
     def refresh(self) -> None:
         net = str(self.main.local.network) if self.main.local else ""
-        self.map.draw(self.main.devices, self.group.isChecked(), net)
+        devs = list(self.main.devices)
+        if self.offline.isChecked() and self.main.local:
+            on = {d.key for d in devs}
+            devs += [d for d in self.main.store.devices(net) if d.key not in on and not d.is_gateway]
+        self.map.draw(devs, self.group.isChecked(), net, own_link=self.main.own_link())
 
 
 class HistoryPage(Page):
     KIND = {NEW: ("Nuevo aparato", "riesgo"), JOINED: ("Se ha conectado", None),
-            LEFT: ("Se ha ido", "info"), PORTS: ("Cambio de puertos", "ojo")}
+            LEFT: ("Se ha ido", "info"), PORTS: ("Cambio de puertos", "ojo"),
+            dbm.IP_CHANGE: ("Cambio de IP", "info"), dbm.MAC_CHANGE: ("Cambio de MAC", "ojo"),
+            dbm.CONFIG: ("Cambio de configuración", None), dbm.AUDIT: ("Auditoría", None),
+            dbm.BLOCK: ("Bloqueo", "riesgo"), dbm.UNBLOCK: ("Desbloqueo", "ok")}
 
     def __init__(self, main: "MainWindow"):
         super().__init__("Historial", "Qué ha pasado en tu red: aparatos que llegan y se van, y qué ha cambiado "
@@ -225,6 +316,30 @@ class HistoryPage(Page):
         self.empty = Notice(t("Todavía no hay cambios. Aparecerán a partir del segundo escaneo. "
                               "Activa los avisos en Ajustes para que WifiQuién vigile solo."), "info", "🕒")
         al.addWidget(self.empty)
+        fb = QHBoxLayout()
+        self.h_search = QLineEdit()
+        self.h_search.setPlaceholderText(t("Buscar aparato, IP o detalle…"))
+        self.h_search.setClearButtonEnabled(True)
+        self.h_search.textChanged.connect(self.refresh)
+        fb.addWidget(self.h_search, 2)
+        self.h_kind = QComboBox()
+        self.h_kind.addItem(t("Todos los eventos"), None)
+        for k, (text, _l) in self.KIND.items():
+            self.h_kind.addItem(t(text), k)
+        self.h_kind.currentIndexChanged.connect(self.refresh)
+        fb.addWidget(self.h_kind, 1)
+        fb.addWidget(label(t("Desde"), "muted"))
+        self.h_from = QDateEdit(QDate.currentDate().addDays(-30))
+        self.h_from.setCalendarPopup(True)
+        self.h_from.dateChanged.connect(self.refresh)
+        fb.addWidget(self.h_from)
+        fb.addWidget(label(t("Hasta"), "muted"))
+        self.h_to = QDateEdit(QDate.currentDate())
+        self.h_to.setCalendarPopup(True)
+        self.h_to.dateChanged.connect(self.refresh)
+        fb.addWidget(self.h_to)
+        fb.addWidget(button(t("Exportar CSV…"), None, self.export))
+        al.addLayout(fb)
         self.events = _table(["Cuándo", "Qué pasó", "Aparato", "IP", "Detalle"])
         self.events.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.events.cellDoubleClicked.connect(
@@ -263,13 +378,20 @@ class HistoryPage(Page):
         if not self.main.local:
             return
         net = str(self.main.local.network)
-        evs = self.main.store.events(net)
-        self.empty.setVisible(not evs)
+        self.h_to.setMaximumDate(QDate.currentDate().addDays(1))
+        evs = self.main.store.events_between(
+            net, since=self.h_from.date().toString("yyyy-MM-dd"),
+            until=self.h_to.date().toString("yyyy-MM-dd") + "T23:59:59",
+            kinds=[self.h_kind.currentData()] if self.h_kind.currentData() else None,
+            text=self.h_search.text())
+        self._evs = evs
+        self.empty.setVisible(not evs and not self.h_search.text() and not self.h_kind.currentData())
         self.events.setRowCount(len(evs))
         for r, e in enumerate(evs):
             text, lvl = self.KIND.get(e.kind, (e.kind, None))
             cells = [(e.at.replace("T", " ")[:16], None), (t(text), lvl),
-                     (f"{classify.icon(e.device_type)}  {e.name}", None), (e.ip or "", None), (e.detail or "", None)]
+                     (f"{classify.icon(e.device_type)}  {e.name}" if e.key else "—", None), (e.ip or "", None),
+                     (e.detail or "", None)]
             for c, (v, level) in enumerate(cells):
                 item = colored_item(v, level)
                 item.setData(Qt.UserRole, e.key)
@@ -287,6 +409,16 @@ class HistoryPage(Page):
         if self.from_box.count() > 1 and self.from_box.currentIndex() == 0 and self.from_box.currentData() == \
                 self.to_box.currentData():
             self.from_box.setCurrentIndex(min(1, self.from_box.count() - 1))
+
+    def export(self) -> None:
+        evs = getattr(self, "_evs", [])
+        if not evs:
+            QMessageBox.information(self, APP_NAME, t("No hay eventos con esos filtros."))
+            return
+        path, _ = QFileDialog.getSaveFileName(self, t("Exportar historial"), "historial-red.csv", "CSV (*.csv)")
+        if path:
+            n = self.main.store.export_events_csv(evs, path)
+            QMessageBox.information(self, APP_NAME, f"{t('Exportados')} {n} {t('eventos')}.")
 
     def quick(self, hours: float) -> None:
         if not self.main.local:

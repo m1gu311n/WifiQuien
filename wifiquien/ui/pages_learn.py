@@ -97,7 +97,7 @@ class _Cards(QWidget):
         if not self.cards:
             return
         card = self.cards[self.index]
-        css = (f"<style>h2{{color:{theme.ACCENT}; margin-bottom:6px}} code{{background:#eef3f6; "
+        css = (f"<style>h2{{color:{theme.ACCENT}; margin-bottom:6px}} code{{background:{theme.CODE_BG}; "
                f"padding:1px 4px; font-family:Consolas}} p, li{{line-height:140%; font-size:10.5pt}}</style>")
         self.browser.setHtml(f"{css}<h2>{card.title}</h2>{card.body}")
         self.cmd_label.setText(card.command)
@@ -142,7 +142,7 @@ class _Practice(QWidget):
             card.add(top)
             hint = QHBoxLayout()
             cmd = label(st.command, "mono", selectable=True)
-            cmd.setStyleSheet("background:#eef3f6; padding:3px 8px; border-radius:4px;"
+            cmd.setStyleSheet(f"background:{theme.CODE_BG}; padding:3px 8px; border-radius:4px;"
                               "font-family:Consolas, monospace;")
             hint.addWidget(cmd)
             hint.addWidget(label(st.hint, "small", wrap=True), 1)

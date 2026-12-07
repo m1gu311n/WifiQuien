@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QMessageBox
 
-from wifiquien import APP_NAME, __version__, i18n, startup
+from wifiquien import APP_NAME, __version__, i18n, intrusion, startup
 from wifiquien.i18n import t
 from wifiquien.paths import data_dir
 from wifiquien.ui.common import Card, Notice, Page, button, label
@@ -22,9 +22,25 @@ INTERVALS = [(5, "5 minutos"), (15, "15 minutos"), (30, "30 minutos"), (60, "1 h
 
 class SettingsPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Ajustes", "Cómo trabaja WifiQuién en segundo plano, idioma y tus datos.")
+        super().__init__("Ajustes", "Aspecto, vigilancia en segundo plano, detector de intrusos, idioma y tus datos.")
         self.main = main
         store = main.store
+
+        # apariencia
+        look = Card(t("Apariencia"))
+        arow = QHBoxLayout()
+        arow.addWidget(label(t("Tema:")))
+        self.theme = QComboBox()
+        self.theme.addItem(t("Claro"), "claro")
+        self.theme.addItem(t("Oscuro"), "oscuro")
+        self.theme.setCurrentIndex(max(0, self.theme.findData(store.get_setting("theme", "claro"))))
+        self.theme.currentIndexChanged.connect(lambda: self.main.rebuild_ui(self.theme.currentData()))
+        arow.addWidget(self.theme)
+        arow.addStretch()
+        look.add(arow)
+        look.add(label(t("Se guarda y se aplica al momento. También puedes cambiarlo desde el botón de la barra lateral."),
+                       "small", wrap=True))
+        self.lay.addWidget(look)
 
         # avisos
         alerts = Card(t("Avisos en segundo plano"),
@@ -55,6 +71,24 @@ class SettingsPage(Page):
         alerts.add(self.cb_startup)
         self.lay.addWidget(alerts)
 
+        # detector de intrusos
+        det = Card(t("Detector de intrusos"))
+        drow0 = QHBoxLayout()
+        drow0.addWidget(label(t("Sensibilidad:")))
+        self.sens = QComboBox()
+        for key, text in [(intrusion.LOW, "Baja"), (intrusion.NORMAL, "Normal (recomendada)"), (intrusion.HIGH, "Alta")]:
+            self.sens.addItem(t(text), key)
+        self.sens.setCurrentIndex(max(0, self.sens.findData(store.get_setting("sensitivity", intrusion.NORMAL))))
+        self.sens.currentIndexChanged.connect(lambda: store.set_setting("sensitivity", self.sens.currentData()))
+        drow0.addWidget(self.sens)
+        drow0.addStretch()
+        drow0.addWidget(button(t("Categorías de alertas…"), "link", lambda: main.go("alerts")))
+        det.add(drow0)
+        det.add(label(t("Baja: solo aparatos nuevos y anomalías. Normal: también aparatos sin identificar. "
+                        "Alta: además cambios de IP y aviso antes de que falte un aparato habitual (6 h)."),
+                      "small", wrap=True))
+        self.lay.addWidget(det)
+
         # conexión
         conn = Card(t("Vigilancia de la conexión"))
         self.cb_monitor = QCheckBox(t("Comprobar la conexión cada minuto y apuntar los cortes y la latencia"))
@@ -76,7 +110,7 @@ class SettingsPage(Page):
         lrow.addWidget(self.lang)
         lrow.addStretch()
         lang.add(lrow)
-        lang.add(label(t("El menú cambia al momento; el resto de textos, al volver a abrir WifiQuién."), "small", wrap=True))
+        lang.add(label(t("La interfaz cambia al momento."), "small", wrap=True))
         self.lay.addWidget(lang)
 
         # datos
@@ -98,7 +132,9 @@ class SettingsPage(Page):
             "• <b>Base de fabricantes</b>: se descarga del IEEE cuando la actualizas.<br>"
             "• <b>Vigilancia de la conexión</b>: un ping a 1.1.1.1 (Cloudflare) cada minuto.<br>"
             "• <b>Test de velocidad</b>: datos de relleno con speed.cloudflare.com.<br>"
-            "• <b>Comprobar DNS</b>: las mismas consultas de nombres que hace tu navegador."), "ok", "🔒"))
+            "• <b>Comprobar DNS</b>: las mismas consultas de nombres que hace tu navegador.<br>"
+            "El monitor de tráfico y el control de acceso no salen de tu red: leen los contadores del router por UPnP "
+            "y los de este equipo. WifiQuién no guarda contraseñas del router ni de nada."), "ok", "🔒"))
         self.lay.addWidget(priv)
 
         self.lay.addWidget(label(f"{APP_NAME} {__version__} (beta) · {t('Código abierto, licencia MIT.')} "
@@ -135,6 +171,15 @@ class SettingsPage(Page):
 
     def sync(self) -> None:
         """Refleja cambios hechos desde otras páginas (p. ej. la vigilancia)."""
+        for cb, key in [(self.cb_alerts, "alerts")]:
+            cb.blockSignals(True)
+            cb.setChecked(self.main.store.get_setting(key, "0") == "1")
+            cb.blockSignals(False)
+        for combo, value in [(self.interval, int(self.main.store.get_setting("interval", "15"))),
+                             (self.sens, self.main.store.get_setting("sensitivity", intrusion.NORMAL))]:
+            combo.blockSignals(True)
+            combo.setCurrentIndex(max(0, combo.findData(value)))
+            combo.blockSignals(False)
         self.cb_monitor.blockSignals(True)
         self.cb_monitor.setChecked(self.main.store.get_setting("monitor", "0") == "1")
         self.cb_monitor.blockSignals(False)

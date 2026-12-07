@@ -67,7 +67,7 @@ def parse_location(ssdp_response: str) -> str | None:
 
 
 def _fetch(url: str, timeout: float = 5) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "WifiQuien/0.3.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "WifiQuien/0.4.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
@@ -148,7 +148,7 @@ def _soap_call(control_url: str, service_type: str, index: int, timeout: float =
     req = urllib.request.Request(
         control_url, data=build_soap(service_type, index),
         headers={"Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": action,
-                 "User-Agent": "WifiQuien/0.3.0"},
+                 "User-Agent": "WifiQuien/0.4.0"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:

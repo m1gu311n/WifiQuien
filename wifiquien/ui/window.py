@@ -9,14 +9,15 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QIcon
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QProgressBar, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QProgressBar, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from wifiquien import (
-    APP_NAME, __version__, classify, i18n, ipv6, learn, monitor, oui, report, router_check, security,
-    upnp, wifi_quality,
+    APP_NAME, __version__, access, alerts, audit, classify, i18n, intrusion, ipv6, learn, monitor, oui, report,
+    router_check, routers, security, upnp, wifi_quality,
 )
 from wifiquien.cli import NOTICE
 from wifiquien.db import Store, StoredDevice
@@ -24,11 +25,14 @@ from wifiquien.i18n import t
 from wifiquien.net import LocalNetwork, detect
 from wifiquien.router_info import RouterInfo
 from wifiquien.scanner import scan
-from wifiquien.ui import theme
+from wifiquien.ui import icons, theme
 from wifiquien.ui.common import button, ip_key, label, run_in_thread, wait_all_threads
 from wifiquien.ui.dialogs import DeviceDialog
 from wifiquien.ui.pages_conn import ConnectionPage, WifiPage
+from wifiquien.ui.pages_guard import AccessPage, AlertsPage, AuditPage, IntrusionPage
 from wifiquien.ui.pages_home import HomePage
+from wifiquien.ui.pages_traffic import TrafficPage
+from wifiquien.ui.traffic_monitor import TrafficMonitor
 from wifiquien.ui.pages_learn import LearnPage
 from wifiquien.ui.pages_net import DevicesPage, HistoryPage, MapPage, PresencePage
 from wifiquien.ui.pages_sec import RouterPage, SecurityPage
@@ -37,23 +41,29 @@ from wifiquien.ui.pages_settings import SettingsPage
 ICON_FILE = Path(__file__).resolve().parent.parent / "data" / "wifiquien.png"
 
 NAV = [
+    ("section", "INICIO"),
+    ("home", "home", "Panel de control"),
     ("section", "MI RED"),
-    ("home", "🏠", "Inicio"),
-    ("devices", "💻", "Dispositivos"),
-    ("map", "🗺️", "Mapa de la red"),
-    ("history", "🕒", "Historial"),
-    ("presence", "👥", "Presencia"),
-    ("section", "CONEXIÓN"),
-    ("wifi", "📶", "Calidad del wifi"),
-    ("connection", "⚡", "Velocidad y cortes"),
+    ("devices", "devices", "Dispositivos"),
+    ("map", "map", "Mapa de red"),
+    ("history", "history", "Historial"),
+    ("presence", "presence", "Presencia"),
+    ("section", "MONITORIZACIÓN"),
+    ("wifi", "wifi", "Calidad del wifi"),
+    ("connection", "speed", "Velocidad y cortes"),
+    ("traffic", "traffic", "Monitor de tráfico"),
     ("section", "SEGURIDAD"),
-    ("security", "🛡️", "Seguridad"),
-    ("router", "📡", "Router"),
-    ("section", "APRENDER"),
-    ("learn", "🎓", "Aprender"),
-    ("section", ""),
-    ("settings", "⚙️", "Ajustes"),
+    ("intrusion", "intrusion", "Detector de intrusos"),
+    ("audit", "audit", "Auditoría de seguridad"),
+    ("alerts", "bell", "Alertas"),
+    ("access", "lock", "Control de acceso"),
+    ("router", "router", "Router"),
+    ("section", "SISTEMA"),
+    ("learn", "learn", "Aprender"),
+    ("settings", "settings", "Ajustes"),
 ]
+# páginas que viven dentro de otra (clave -> (página que la contiene, pestaña))
+EMBEDDED = {"security": ("audit", 1)}
 
 MONITOR_EVERY_MS = 60_000
 
@@ -92,14 +102,31 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._start_minimized = minimized
         self._mon_busy = False
+        self.alerts = alerts.AlertCenter(self.store)
+        self.audit_result: audit.AuditResult | None = None
+        self.wan_counters_ok = False
         self._load_router_cache()
+        theme.apply(QApplication.instance(), self.store.get_setting("theme", "claro"))
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
-        self.resize(1240, 800)
-        self.setMinimumSize(980, 640)
+        self.resize(1280, 820)
+        self.setMinimumSize(1040, 680)
         if ICON_FILE.exists():
             self.setWindowIcon(QIcon(str(ICON_FILE)))
 
+        self.traffic = TrafficMonitor(self)
+        self._build_ui()
+
+        self.scan_timer = QTimer(self)
+        self.scan_timer.timeout.connect(lambda: self.start_scan(background=True))
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.timeout.connect(self._monitor_tick)
+        self._setup_tray()
+        self.apply_alert_settings()
+        self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
+        self.refresh_all()
+
+    def _build_ui(self, current: str = "home") -> None:
         root = QWidget()
         root_l = QHBoxLayout(root)
         root_l.setContentsMargins(0, 0, 0, 0)
@@ -117,24 +144,38 @@ class MainWindow(QMainWindow):
         root_l.addWidget(content, 1)
         self.setCentralWidget(root)
 
+        security_page = SecurityPage(self)
         self.pages = {
             "home": HomePage(self), "devices": DevicesPage(self), "map": MapPage(self),
             "history": HistoryPage(self), "presence": PresencePage(self), "wifi": WifiPage(self),
-            "connection": ConnectionPage(self), "security": SecurityPage(self), "router": RouterPage(self),
+            "connection": ConnectionPage(self), "traffic": TrafficPage(self),
+            "intrusion": IntrusionPage(self), "security": security_page, "audit": AuditPage(self, security_page),
+            "alerts": AlertsPage(self), "access": AccessPage(self), "router": RouterPage(self),
             "learn": LearnPage(self), "settings": SettingsPage(self),
         }
-        for page in self.pages.values():
-            self.stack.addWidget(page)
-        self.nav.setCurrentRow(self._nav_rows["home"])
+        for key, page in self.pages.items():
+            if key not in EMBEDDED:
+                self.stack.addWidget(page)
+        self.nav.setCurrentRow(self._nav_rows.get(current, self._nav_rows["home"]))
 
-        self.scan_timer = QTimer(self)
-        self.scan_timer.timeout.connect(lambda: self.start_scan(background=True))
-        self.monitor_timer = QTimer(self)
-        self.monitor_timer.timeout.connect(self._monitor_tick)
-        self._setup_tray()
-        self.apply_alert_settings()
-        self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
+    def rebuild_ui(self, mode: str | None = None) -> None:
+        """Vuelve a construir toda la interfaz (cambio de tema claro/oscuro)."""
+        if mode:
+            self.store.set_setting("theme", mode)
+            theme.apply(QApplication.instance(), mode)
+        current = self.current_page_key()
+        old = self.centralWidget()
+        self._build_ui(current)
+        if old is not None:
+            old.deleteLater()
         self.refresh_all()
+
+    def current_page_key(self) -> str:
+        w = self.stack.currentWidget() if hasattr(self, "stack") else None
+        return next((k for k, p in getattr(self, "pages", {}).items() if p is w), "home")
+
+    def toggle_theme(self) -> None:
+        self.rebuild_ui("claro" if theme.is_dark() else "oscuro")
 
     # ------------------------------------------------------------ construcción
     def _build_sidebar(self) -> QWidget:
@@ -145,21 +186,23 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 18, 0, 14)
         lay.setSpacing(0)
         brand = QHBoxLayout()
-        brand.setContentsMargins(20, 0, 16, 10)
-        logo = label("📶")
-        logo.setStyleSheet("font-size:20pt;")
+        brand.setContentsMargins(18, 0, 16, 12)
+        brand.setSpacing(10)
+        logo = label()
+        logo.setPixmap(icons.pixmap("logo", theme.ACCENT, 30))
         brand.addWidget(logo)
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(label(APP_NAME, "brand"))
-        names.addWidget(label(f"v{__version__} beta", "brandSub"))
+        names.addWidget(label(f"{t('Seguridad de tu red')} · v{__version__}", "brandSub"))
         brand.addLayout(names, 1)
         lay.addLayout(brand)
 
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setFocusPolicy(Qt.NoFocus)
-        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.nav.setIconSize(QSize(18, 18))
         self._nav_rows: dict[str, int] = {}
         self._nav_items: dict[str, QListWidgetItem] = {}
         for entry in NAV:
@@ -170,17 +213,32 @@ class MainWindow(QMainWindow):
                 it.setData(Qt.UserRole + 1, entry[1])
             else:
                 key, icon, text = entry
-                it = QListWidgetItem(f"{icon}   {t(text)}")
+                it = QListWidgetItem(f"  {t(text)}")
+                it.setIcon(icons.nav_icon(icon, theme.SIDEBAR_TEXT, "#ffffff"))
                 it.setData(Qt.UserRole, key)
                 self._nav_rows[key] = self.nav.count()
                 self._nav_items[key] = it
             self.nav.addItem(it)
         self.nav.currentItemChanged.connect(self._on_nav)
         lay.addWidget(self.nav, 1)
+        self.b_theme = QPushButton()
+        self.b_theme.setObjectName("themeToggle")
+        self.b_theme.setCursor(Qt.PointingHandCursor)
+        self.b_theme.clicked.connect(self.toggle_theme)
+        self._set_theme_button()
+        wrap = QHBoxLayout()
+        wrap.setContentsMargins(16, 8, 16, 6)
+        wrap.addWidget(self.b_theme)
+        lay.addLayout(wrap)
         foot = label(t("Herramienta para mirar,\nno para entrar."), "brandSub")
-        foot.setContentsMargins(22, 6, 12, 0)
+        foot.setContentsMargins(20, 4, 12, 0)
         lay.addWidget(foot)
         return side
+
+    def _set_theme_button(self) -> None:
+        dark = theme.is_dark()
+        self.b_theme.setIcon(icons.icon("sun" if dark else "moon", theme.SIDEBAR_TEXT, 16))
+        self.b_theme.setText("  " + (t("Modo claro") if dark else t("Modo oscuro")))
 
     def _build_topbar(self) -> QWidget:
         bar = QWidget()
@@ -199,7 +257,8 @@ class MainWindow(QMainWindow):
         self.top_progress.setFixedWidth(180)
         self.top_progress.hide()
         lay.addWidget(self.top_progress)
-        self.b_scan = button("🔄  " + t("Escanear ahora"), "primary", lambda: self.start_scan())
+        self.b_scan = button(t("Escanear ahora"), "primary", lambda: self.start_scan())
+        self.b_scan.setIcon(icons.icon("scan", theme.ON_ACCENT, 16))
         lay.addWidget(self.b_scan)
         return bar
 
@@ -214,11 +273,15 @@ class MainWindow(QMainWindow):
         page = self.pages.get(key)
         if page is not None:
             self.stack.setCurrentWidget(page)
-            if key == "map":
+            if key in ("map", "traffic"):
                 page.refresh()
 
     def go(self, key: str) -> None:
-        if key in self._nav_rows:
+        if key in EMBEDDED:
+            parent, tab = EMBEDDED[key]
+            self.nav.setCurrentRow(self._nav_rows[parent])
+            getattr(self.pages[parent], "show_tab", lambda _i: None)(tab)
+        elif key in self._nav_rows:
             self.nav.setCurrentRow(self._nav_rows[key])
         if self.isHidden():
             self.show_window()
@@ -301,6 +364,7 @@ class MainWindow(QMainWindow):
             return
         self.scan_timer.stop()
         self.monitor_timer.stop()
+        self.traffic.stop()
         wait_all_threads(2000)
         self.store.close()
         if self.tray:
@@ -339,24 +403,33 @@ class MainWindow(QMainWindow):
         self.top_progress.hide()
         network = str(local.network)
         before = {p.device.key: p.at_home for p in self.store.presence(network)} if self.local else {}
+        if self.local and str(self.local.network) != network:
+            self.traffic.reset_network()
         self.local = local
         self.ipv6_info = v6
+        started = self.now_iso()
         self.devices = self.store.record_scan(network, found)
         self._attach_ipv6()
         if self.last_speed is None:
             speeds = self.store.speeds(network, 1)
             self.last_speed = speeds[0] if speeds else None
         issues = security.check_and_record(self.store, network, self.devices)
+        raised = intrusion.record_security_issues(self.alerts, network, issues)
+        raised += intrusion.analyze(self.store, self.alerts, network, self.devices, started,
+                                    self.store.get_setting("sensitivity", intrusion.NORMAL))
+        for mac, name, status in access.verify(self.store, network):
+            a = self.alerts.raise_alert(
+                network, alerts.CAT_ACCESS, alerts.MEDIUM if status == access.STILL_SEEN else alerts.INFO,
+                f"{name}: {t(access.STATUS_LABEL[status])}",
+                detail=f"MAC {mac}", reason=t("Comprobado con los escaneos posteriores al bloqueo."),
+                advice=(t("El bloqueo no está funcionando: revisa el filtro del router o cambia la contraseña del wifi.")
+                        if status == access.STILL_SEEN else t("No hace falta hacer nada.")),
+                dedup=f"access:{mac}:{status}")
+            if a:
+                raised.append(a)
+        self.traffic.start()
         self.refresh_all()
-
-        risky = [i for i in issues if i.level == "riesgo"]
-        if risky:
-            self.notify(t("Aviso de seguridad en tu red"), risky[0].detail[:200], warning=True, ms=12000)
-        new = [d for d in self.devices if d.is_new]
-        if new and (background or not self.isVisible() or self.alerts_enabled()):
-            names = ", ".join(f"{classify.label(d.device_type)} {d.vendor or ''}".strip() for d in new[:3])
-            self.notify(t("Nuevo aparato en tu wifi") if len(new) == 1 else f"{len(new)} {t('aparatos nuevos en tu wifi')}",
-                        f"{names}. {t('Si no lo reconoces, cambia la contraseña del wifi.')}", warning=True, ms=10000)
+        self._notify_alerts(raised, background)
         if before and self.store.get_setting("presence_alerts", "0") == "1":
             for p in self.store.presence(network):
                 was = before.get(p.device.key)
@@ -365,6 +438,17 @@ class MainWindow(QMainWindow):
                     self.notify(APP_NAME, f"{p.device.display_name} {verb}.")
         if self.store.get_setting("monitor", "0") == "1" and self.conn_state is None:
             self._monitor_tick()
+
+    def _notify_alerts(self, raised: list, background: bool = False) -> None:
+        """Notificación de Windows solo para las categorías elegidas y sin repetir (el motor ya deduplica)."""
+        wanted = [a for a in raised if self.alerts.notifies(a.category)]
+        if not wanted:
+            return
+        wanted.sort(key=lambda a: a.rank, reverse=True)
+        top = wanted[0]
+        title = t(top.title) if len(wanted) == 1 else f"{len(wanted)} {t('alertas nuevas en tu red')}"
+        text = (top.detail or top.reason or "")[:200]
+        self.notify(title, text, warning=top.rank >= 2, ms=10000)
 
     def _attach_ipv6(self) -> None:
         v6 = self.ipv6_info
@@ -406,8 +490,9 @@ class MainWindow(QMainWindow):
                 continue  # el mapa se dibuja al abrirlo
             page.refresh()
         new = sum(d.is_new for d in self.devices)
-        item = self._nav_items["devices"]
-        item.setText(f"💻   {t('Dispositivos')}" + (f"   ● {new}" if new else ""))
+        self._nav_items["devices"].setText(f"  {t('Dispositivos')}" + (f"   ● {new}" if new else ""))
+        open_alerts = self.alerts.open_count(str(self.local.network)) if self.local else 0
+        self._nav_items["alerts"].setText(f"  {t('Alertas')}" + (f"   ● {open_alerts}" if open_alerts else ""))
         if self.tray:
             self.tray.setToolTip(f"{APP_NAME}: {len(self.devices)} {t('dispositivos')}")
 
@@ -434,22 +519,16 @@ class MainWindow(QMainWindow):
             parts.insert(0, f"📶 {self.wifi_status.ssid}")
         if last:
             parts.append(f"{t('último escaneo')} {last['at'][11:16]}")
+        cur = self.traffic.current.get("internet") or self.traffic.current.get("equipo")
+        if cur is not None:
+            from wifiquien.traffic import human_rate
+            parts.append(f"↓ {human_rate(cur.down_bps)}  ↑ {human_rate(cur.up_bps)}")
         if self.alerts_enabled():
             parts.append(t("vigilando en segundo plano"))
         self.top_sub.setText("  ·  ".join(parts))
 
     def retranslate(self) -> None:
-        for entry in NAV:
-            if entry[0] != "section":
-                key, icon, text = entry
-                self._nav_items[key].setText(f"{icon}   {t(text)}")
-        for i in range(self.nav.count()):
-            it = self.nav.item(i)
-            orig = it.data(Qt.UserRole + 1)
-            if orig:
-                it.setText(t(orig).upper())
-        self.b_scan.setText("🔄  " + t("Escanear ahora"))
-        self.refresh_all()
+        self.rebuild_ui()
 
     # ------------------------------------------------------------ wifi / conexión
     def on_wifi_status(self, st) -> None:
@@ -553,6 +632,59 @@ class MainWindow(QMainWindow):
         except ValueError:
             return set()
 
+    # ------------------------------------------------------------ router, auditoría y acceso
+    def router_env(self) -> routers.Environment:
+        info = self.router_info
+        return routers.Environment(
+            gateway=self.gateway_ip(), manufacturer=info.manufacturer if info else None,
+            model=info.summary if info else None,
+            upnp_info=bool(info and (info.manufacturer or info.model_name)),
+            wan_counters=self.traffic.last.get("internet") is not None,
+            reachable=bool(self.conn_state and self.conn_state.router_ok) or bool(self.gateway_ip()),
+        )
+
+    def router_adapter(self) -> routers.RouterAdapter:
+        return routers.adapter_for(self.router_env())
+
+    def own_macs(self) -> set[str]:
+        macs = {self.local.mac} if self.local and self.local.mac else set()
+        macs |= {d.mac for d in self.devices if d.is_self and d.mac}
+        return macs
+
+    def own_link(self) -> str:
+        """Cómo está conectado ESTE equipo (lo único que se sabe con certeza)."""
+        if self.wifi_status and self.wifi_status.connected:
+            return "Wifi"
+        if self.local and self.local.interface and "wi" not in self.local.interface.lower():
+            return "Cable"
+        return "No determinado"
+
+    def run_audit(self, save: bool = True) -> audit.AuditResult | None:
+        if not self.local:
+            return None
+        net = str(self.local.network)
+        unknown = [d for d in self.devices if d.online and not d.known and not d.trusted]
+        res = audit.run(
+            router_checks=self.router_checks,
+            wifi_auth=self.router_facts.wifi.auth if self.router_facts else None,
+            router_model=self.router_info.summary if self.router_info else None,
+            upnp_risky=self.risky_upnp(), upnp_error=self.upnp_error, dhcp=self.dhcp_result, dns=self.dns_items,
+            security_alerts=self.recent_security_alerts(), unknown_devices=unknown,
+            manual_done=self.router_done_ids(), statuses=self.store.risk_statuses(net))
+        self.audit_result = res
+        if save:
+            self.store.record_audit(net, res.score, res.as_dicts())
+            self.store.add_event(net, "auditoria", f"Auditoría: {res.score}/100 ({res.grade}), "
+                                                   f"{len(res.risks)} riesgo(s) comprobado(s)")
+            for f in res.risks:
+                if f.status == audit.PENDING and f.severity in (alerts.HIGH, alerts.CRITICAL):
+                    a = self.alerts.raise_alert(net, alerts.CAT_SECURITY, f.severity, f.title, detail=f.detail,
+                                                reason=t("Detectado en la auditoría de seguridad."),
+                                                advice=f.advice, dedup=f"audit:{f.id}", quiet_hours=24 * 7)
+                    if a:
+                        self._notify_alerts([a])
+        return res
+
     # ------------------------------------------------------------ ayudas para las páginas
     def gateway_ip(self) -> str | None:
         gw = next((d for d in self.devices if d.is_gateway), None)
@@ -568,6 +700,9 @@ class MainWindow(QMainWindow):
 
     def risky_upnp(self):
         return upnp.risky(self.upnp_mappings) if self.upnp_mappings else []
+
+    def store_iso_days_ago(self, days: float) -> str:
+        return (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
 
     def today(self) -> str:
         return datetime.now().strftime("%Y-%m-%d")

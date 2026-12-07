@@ -11,12 +11,12 @@ if (-not (Test-Path "wifiquien\data\oui.csv")) {
     py -c "import urllib.request; urllib.request.urlretrieve('https://standards-oui.ieee.org/oui/oui.csv', r'wifiquien\data\oui.csv')"
 }
 
-# Solo usamos QtCore, QtGui y QtWidgets: fuera todo lo demás para que pese menos
+# Solo usamos QtCore, QtGui, QtWidgets y QtSvg (iconos): fuera todo lo demás para que pese menos
 $exclude = @(
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuickWidgets", "PySide6.QtPdf",
     "PySide6.QtPdfWidgets", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts",
-    "PySide6.QtDataVisualization", "PySide6.QtNetwork", "PySide6.QtSql", "PySide6.QtSvg",
+    "PySide6.QtDataVisualization", "PySide6.QtNetwork", "PySide6.QtSql",
     "tkinter", "unittest"
 ) | ForEach-Object { "--exclude-module=$_" }
 

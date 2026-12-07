@@ -104,8 +104,12 @@ class SortItem(QTableWidgetItem):
     def __lt__(self, other: QTableWidgetItem) -> bool:
         a, b = self.data(Qt.UserRole + 1), other.data(Qt.UserRole + 1)
         if a is not None and b is not None:
-            return a < b
-        return super().__lt__(other)
+            try:
+                return a < b
+            except TypeError:
+                return str(a) < str(b)
+        # sin clave en alguna de las dos: por texto (llamar a super() aquí entra en bucle infinito en PySide6)
+        return self.text().lower() < other.text().lower()
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False, selectable: bool = False) -> QLabel:
@@ -198,22 +202,28 @@ class StatCard(Card):
     def __init__(self, icon: str, title: str):
         super().__init__(clickable=True, margins=16, spacing=4)
         top = QHBoxLayout()
-        ic = label(icon)
-        ic.setStyleSheet("font-size:17pt;")
+        from wifiquien.ui import icons
+
+        ic = label()
+        if icon in icons.PATHS:
+            ic.setPixmap(icons.pixmap(icon, theme.ACCENT, 18))
+        else:
+            ic.setText(icon)
+            ic.setStyleSheet("font-size:15pt;")
         top.addWidget(ic)
-        top.addSpacing(4)
-        top.addWidget(label(t(title), "muted"))
+        top.addSpacing(2)
+        top.addWidget(label(t(title).upper(), "eyebrow"))
         top.addStretch()
         self.pill = Pill("info", "—")
         top.addWidget(self.pill)
         self.add(top)
-        self.value = label("—", "big")
+        self.value = label("—", "metric")
         self.add(self.value)
         self.detail = label("", "small", wrap=True)
-        self.detail.setMinimumHeight(34)
+        self.detail.setMinimumHeight(30)
         self.detail.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.add(self.detail)
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(118)
 
     def update_card(self, value: str, detail: str, level: str, pill_text: str | None = None) -> None:
         self.value.setText(value)
@@ -353,3 +363,74 @@ def colored_item(text: str, level: str | None = None, sort_key=None) -> SortItem
     if sort_key is not None:
         item.setData(Qt.UserRole + 1, sort_key)
     return item
+
+
+SEVERITY_TEXT = {"info": "Informativa", "baja": "Baja", "media": "Media", "alta": "Alta", "critica": "Crítica"}
+
+
+class SeverityPill(QLabel):
+    """Etiqueta de gravedad (informativa, baja, media, alta, crítica)."""
+
+    def __init__(self, severity: str = "info", text: str | None = None):
+        super().__init__()
+        self.set(severity, text)
+
+    def set(self, severity: str, text: str | None = None) -> None:
+        color, soft = theme.SEVERITY.get(severity, theme.SEVERITY["info"])
+        self.setText(t(text or SEVERITY_TEXT.get(severity, severity)))
+        self.setStyleSheet(f"background:{soft}; color:{color}; border-radius:9px; padding:2px 9px;"
+                           "font-weight:700; font-size:8.3pt;")
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+
+
+def severity_item(severity: str) -> SortItem:
+    from wifiquien.alerts import SEVERITIES
+
+    item = SortItem("●  " + t(SEVERITY_TEXT.get(severity, severity)))
+    color = theme.SEVERITY.get(severity, theme.SEVERITY["info"])
+    item.setForeground(QColor(color[1] if severity == "critica" else color[0]))
+    item.setData(Qt.UserRole + 1, SEVERITIES.index(severity) if severity in SEVERITIES else 0)
+    return item
+
+
+def divider() -> QFrame:
+    line = QFrame()
+    line.setObjectName("divider")
+    return line
+
+
+class ScoreRing(QWidget):
+    """Anillo con la puntuación de seguridad (0-100)."""
+
+    def __init__(self, size: int = 132):
+        super().__init__()
+        self.score: int | None = None
+        self.setFixedSize(size, size)
+
+    def set_score(self, score: int | None) -> None:
+        self.score = score
+        self.update()
+
+    def color(self) -> str:
+        if self.score is None:
+            return theme.FAINT
+        return theme.ACCENT if self.score >= 75 else theme.WARN if self.score >= 50 else theme.DANGER
+
+    def paintEvent(self, _e) -> None:  # noqa: N802
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QFont, QPainter, QPen
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(9, 9, self.width() - 18, self.height() - 18)
+        p.setPen(QPen(QColor(theme.NEUTRAL_SOFT), 11, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(r, 0, 360 * 16)
+        if self.score is not None:
+            p.setPen(QPen(QColor(self.color()), 11, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(r, 90 * 16, int(-360 * 16 * self.score / 100))
+        p.setPen(QColor(theme.TEXT))
+        p.setFont(QFont(theme.FONT, int(self.width() / 5.2), QFont.DemiBold))
+        p.drawText(self.rect().adjusted(0, -8, 0, -8), Qt.AlignCenter, "—" if self.score is None else str(self.score))
+        p.setPen(QColor(theme.MUTED))
+        p.setFont(QFont(theme.FONT, 8))
+        p.drawText(self.rect().adjusted(0, 34, 0, 34), Qt.AlignCenter, "/ 100")

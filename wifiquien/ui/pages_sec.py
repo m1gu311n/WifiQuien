@@ -249,8 +249,10 @@ class RouterPage(Page):
 
         self.model = Card(margins=16)
         mrow = QHBoxLayout()
-        ic = label("📡")
-        ic.setStyleSheet("font-size:24pt;")
+        from wifiquien.ui import icons
+
+        ic = label()
+        ic.setPixmap(icons.pixmap("router", theme.ACCENT, 34))
         mrow.addWidget(ic)
         mt = QVBoxLayout()
         mt.setSpacing(2)

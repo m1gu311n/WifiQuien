@@ -10,7 +10,10 @@ from PySide6.QtWidgets import (
     QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
+from PySide6.QtWidgets import QLineEdit
+
 from wifiquien import APP_NAME, classify, learn, wol
+from wifiquien import db as dbm
 from wifiquien.db import StoredDevice
 from wifiquien.i18n import t
 from wifiquien.ports import explain
@@ -48,6 +51,8 @@ class DeviceDialog(QDialog):
         head.addLayout(names, 1)
         if device.is_new:
             head.addWidget(Pill("riesgo", "Nuevo"))
+        elif device.trusted:
+            head.addWidget(Pill("ok", "De confianza"))
         elif device.known:
             head.addWidget(Pill("ok", "Conocido"))
         else:
@@ -63,6 +68,7 @@ class DeviceDialog(QDialog):
         tabs = QTabWidget()
         tabs.addTab(self._summary_tab(), t("Resumen"))
         tabs.addTab(self._ports_tab(), t("Puertos"))
+        tabs.addTab(self._history_tab(), t("Historial"))
         tabs.addTab(self._actions_tab(), t("Acciones"))
         lay.addWidget(tabs, 1)
 
@@ -85,8 +91,12 @@ class DeviceDialog(QDialog):
         rows = [
             ("IP", d.ip or "—"), ("MAC", d.mac or "—"), ("IPv6", ipv6),
             (t("Nombre en la red"), d.hostname or "—"),
+            (t("Fabricante"), d.vendor or "—"),
+            (t("Conexión"), t(self.main.own_link()) if d.is_self else ("—" if d.is_gateway else
+                            t("No determinado (desde fuera no se sabe si usa wifi o cable)"))),
+            (t("Estado"), t("Activo") if d.online else t("Inactivo")),
             (t("Visto por primera vez"), d.first_seen.replace("T", " ")[:16]),
-            (t("Visto por última vez"), t("ahora mismo") if d.online else d.seen_ago),
+            (t("Última actividad"), t("ahora mismo") if d.online else d.seen_ago),
         ]
         for k, v in rows:
             val = label(v, selectable=True)
@@ -122,6 +132,20 @@ class DeviceDialog(QDialog):
         self.room_box.lineEdit().setPlaceholderText(t("¿Dónde está? (opcional)"))
         self.room_box.currentTextChanged.connect(self.save_room)
         form.addRow(label(t("Habitación:"), "muted"), self.room_box)
+
+        self.trust_box = QComboBox()
+        self.trust_box.addItem(t("Sin confianza asignada"), None)
+        self.trust_box.addItem(t("Propio (es mío)"), dbm.TRUST_OWN)
+        self.trust_box.addItem(t("De confianza (familia, visitas habituales)"), dbm.TRUST_TRUSTED)
+        self.trust_box.setCurrentIndex(max(0, self.trust_box.findData(d.trust)))
+        self.trust_box.setEnabled(not (d.is_self or d.is_gateway))
+        self.trust_box.currentIndexChanged.connect(self.change_trust)
+        form.addRow(label(t("Confianza:"), "muted"), self.trust_box)
+
+        self.tags_edit = QLineEdit(", ".join(d.tags))
+        self.tags_edit.setPlaceholderText(t("Etiquetas separadas por comas (p. ej. niños, trabajo)"))
+        self.tags_edit.editingFinished.connect(self.save_tags)
+        form.addRow(label(t("Etiquetas:"), "muted"), self.tags_edit)
         lay.addLayout(form)
 
         row = QHBoxLayout()
@@ -168,6 +192,32 @@ class DeviceDialog(QDialog):
             self.show_ports(self.device.open_ports, save=False)
         return w
 
+    # ---- pestaña historial
+    def _history_tab(self) -> QWidget:
+        from wifiquien.ui.pages_guard import _table
+
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(4, 12, 4, 4)
+        evs = self.main.store.device_events(self.network, self.device.key)
+        seen, total = self.main.store.scan_history(self.network, self.device.key, 30)
+        lay.addWidget(label(f"{t('Presente en')} {seen} {t('de los últimos')} {total} {t('escaneos')}.", "muted"))
+        names = {dbm.NEW: "Nuevo aparato", dbm.JOINED: "Se conecta", dbm.LEFT: "Se desconecta",
+                 dbm.PORTS: "Cambio de puertos", dbm.IP_CHANGE: "Cambio de IP", dbm.MAC_CHANGE: "Cambio de MAC",
+                 dbm.BLOCK: "Bloqueo", dbm.UNBLOCK: "Desbloqueo"}
+        tb = _table(["Fecha", "Evento", "Detalle"])
+        tb.setRowCount(len(evs))
+        for r, e in enumerate(evs):
+            from wifiquien.ui.common import SortItem
+
+            tb.setItem(r, 0, SortItem(e.at.replace("T", " ")[:16]))
+            tb.setItem(r, 1, SortItem(t(names.get(e.kind, e.kind))))
+            tb.setItem(r, 2, SortItem(e.detail or ""))
+        lay.addWidget(tb, 1)
+        if not evs:
+            lay.addWidget(label(t("Sin eventos registrados para este aparato."), "muted"))
+        return w
+
     # ---- pestaña acciones
     def _actions_tab(self) -> QWidget:
         w = QWidget()
@@ -184,9 +234,15 @@ class DeviceDialog(QDialog):
         lay.addWidget(label(t("Si no reconoces este aparato"), "h3"))
         lay.addWidget(label(t("1. Cambia la contraseña del wifi en el panel del router (y usa WPA2 o WPA3).<br>"
                               "2. Vuelve a conectar tus aparatos con la contraseña nueva.<br>"
-                              "3. Si tu router lo permite, puedes bloquear su MAC (filtro MAC) mientras tanto.<br>"
-                              "WifiQuién no expulsa aparatos: eso se hace desde tu router, que es quien manda."),
+                              "3. Si tu router lo permite, bloquea su MAC con el filtro del router: WifiQuién te "
+                              "guía y comprueba después si ha funcionado.<br>"
+                              "WifiQuién no expulsa aparatos con trucos de red: eso se hace desde tu router."),
                             wrap=True))
+        blk = button(t("Bloquear este aparato…"), "danger", self.block)
+        blk.setEnabled(bool(self.device.mac) and not (self.device.is_self or self.device.is_gateway))
+        if self.device.is_self or self.device.is_gateway:
+            blk.setToolTip(t("Este equipo y el router están protegidos contra bloqueos."))
+        lay.addWidget(blk, 0, Qt.AlignLeft)
         lay.addStretch()
         return w
 
@@ -198,6 +254,7 @@ class DeviceDialog(QDialog):
     def accept(self) -> None:
         self._save_notes()
         self.save_name()
+        self.save_tags()
         super().accept()
 
     def _save_notes(self) -> None:
@@ -229,6 +286,27 @@ class DeviceDialog(QDialog):
         self.device.known = known
         self.main.store.set_known(self.network, self.device.key, known)
         self.main.reload_devices()
+
+    def change_trust(self) -> None:
+        level = self.trust_box.currentData()
+        self.main.store.set_trust(self.network, self.device.key, level)
+        self.device.trust = level
+        if level:
+            self.device.known = True
+            self.known_cb.blockSignals(True)
+            self.known_cb.setChecked(True)
+            self.known_cb.blockSignals(False)
+        self.main.reload_devices()
+
+    def save_tags(self) -> None:
+        tags = [x for x in self.tags_edit.text().split(",") if x.strip()]
+        self.main.store.set_tags(self.network, self.device.key, tags)
+        self.device.tags = sorted({x.strip() for x in tags})
+        self.main.reload_devices()
+
+    def block(self) -> None:
+        self.accept()
+        self.main.pages["access"].start_block(self.device.key)
 
     def toggle_watch(self, watch: bool) -> None:
         self.device.watch = watch

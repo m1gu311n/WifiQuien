@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 BASE = "https://speed.cloudflare.com"
-UA = {"User-Agent": "WifiQuien/0.3.0"}
+UA = {"User-Agent": "WifiQuien/0.4.0"}
 
 ProgressFn = Callable[[int, int], None]
 

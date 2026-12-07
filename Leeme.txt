@@ -1,5 +1,5 @@
 ﻿==============================================================
-  WifiQuién 0.3.0 (beta)
+  WifiQuién 0.4.0 (beta)
   Mira quién está en tu wifi / See who is on your wifi
 ==============================================================
 
@@ -95,9 +95,21 @@
     vigilancia de cortes usan servidores de Cloudflare: solo
     funcionan si tú las activas.
 
-  SEGURIDAD y ROUTER
-  - Pulsa "Comprobar todo". Busca a alguien haciéndose pasar
-    por tu router, DHCP o DNS falsos y puertos abiertos.
+  SEGURIDAD
+  - Detector de intrusos: te avisa de aparatos nuevos o raros.
+    Marca como "de confianza" lo que reconozcas.
+  - Auditoría de seguridad: pulsa "Ejecutar auditoría completa"
+    y te da una nota de 0 a 100 con lo que conviene arreglar.
+  - Alertas: todo lo detectado. Márcalas como revisadas.
+  - Control de acceso: para bloquear un aparato con el filtro
+    de tu router. WifiQuién te guía y comprueba si ha
+    funcionado. Nunca bloquea este ordenador ni el router.
+
+  MONITOR DE TRÁFICO
+  - Cuánto se descarga y se sube en toda la casa (según el
+    router) y en este ordenador.
+
+  Abajo del menú, botón "Modo oscuro" / "Modo claro".
 
   APRENDER
   - Fichas, práctica guiada con tu propia red, test y glosario.
@@ -208,9 +220,21 @@ WHAT IS IT?
     speed test and outage monitor use Cloudflare servers:
     they only run if you turn them on.
 
-  SECURITY and ROUTER
-  - Click "Check everything". Looks for someone pretending to
-    be your router, fake DHCP or DNS, and open ports.
+  SECURITY
+  - Intrusion detector: warns you about new or odd devices.
+    Mark what you recognise as "trusted".
+  - Security audit: click "Run full audit" to get a 0-100
+    score with what is worth fixing.
+  - Alerts: everything detected. Mark them as reviewed.
+  - Access control: to block a device with your router's
+    filter. WifiQuién guides you and checks whether it
+    worked. It never blocks this computer or the router.
+
+  TRAFFIC MONITOR
+  - How much is downloaded and uploaded by the whole home
+    (per the router) and by this computer.
+
+  Bottom of the left menu: "Dark mode" / "Light mode" button.
 
   LEARN
   - Cards, a guided practice on your own network, a quiz and

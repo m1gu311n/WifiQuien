@@ -17,9 +17,14 @@ class LineChart(QWidget):
     Un valor None corta la línea (sin respuesta) y se marca con una raya roja abajo.
     """
 
-    def __init__(self, unit: str = "ms", empty_text: str = "Todavía no hay datos"):
+    def __init__(self, unit: str = "ms", empty_text: str = "Todavía no hay datos", fmt=None,
+                 min_y: float = 10.0, fill: bool = False, axis_width: int = 52):
         super().__init__()
         self.unit = unit
+        self.fmt = fmt or (lambda v: f"{v:.0f} {self.unit}")
+        self.min_y = min_y
+        self.fill = fill
+        self.axis_width = axis_width
         self.empty_text = empty_text
         self.series: list[tuple[str, str, list[tuple[datetime, float | None]]]] = []
         self.setMinimumHeight(230)
@@ -42,13 +47,13 @@ class LineChart(QWidget):
         if x0 == x1:
             x1 = datetime.fromtimestamp(x0.timestamp() + 60)
         ymax = max(ys) if ys else 10
-        ymax = max(10.0, ymax * 1.15)
+        ymax = max(self.min_y, ymax * 1.15)
         return x0, x1, ymax
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        rect = self.rect().adjusted(52, 14, -16, -42)
+        rect = self.rect().adjusted(self.axis_width, 14, -16, -42)
         self._plot = QRectF(rect)
         small = QFont(theme.FONT, 8)
         p.setFont(small)
@@ -68,14 +73,14 @@ class LineChart(QWidget):
             return rect.bottom() - y / ymax * rect.height()
 
         # rejilla
-        grid = QPen(QColor("#edf0f4"))
+        grid = QPen(QColor(theme.CHART_GRID))
         p.setPen(grid)
         for i in range(5):
             y = rect.bottom() - i * rect.height() / 4
             p.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
             p.setPen(QColor(theme.MUTED))
             p.drawText(QRectF(0, y - 8, rect.left() - 8, 16), Qt.AlignRight | Qt.AlignVCenter,
-                       f"{ymax * i / 4:.0f} {self.unit}")
+                       self.fmt(ymax * i / 4))
             p.setPen(grid)
         # eje X: 5 marcas de hora
         p.setPen(QColor(theme.MUTED))
@@ -105,6 +110,17 @@ class LineChart(QWidget):
                 else:
                     path.moveTo(pt)
                     started = True
+            if self.fill and pts:
+                area = QPainterPath(path)
+                valid = [x for x, y in pts if y is not None]
+                if valid:
+                    area.lineTo(QPointF(px(valid[-1]), rect.bottom()))
+                    area.lineTo(QPointF(px(valid[0]), rect.bottom()))
+                    area.closeSubpath()
+                    c = QColor(color)
+                    c.setAlpha(38)
+                    p.setPen(Qt.NoPen)
+                    p.fillPath(area, c)
             p.setPen(pen)
             p.drawPath(path)
             if len([1 for _, y in pts if y is not None]) <= 30:
@@ -124,8 +140,9 @@ class LineChart(QWidget):
             p.setPen(QColor(theme.TEXT))
             p.drawText(QPointF(lx + 20, ly), name)
             lx += 26 + p.fontMetrics().horizontalAdvance(name) + 16
-        p.setPen(QColor(theme.MUTED))
-        p.drawText(QPointF(lx, ly), "│ raya roja = sin respuesta")
+        if any(y is None for _, _, pts in self.series for _x, y in pts):
+            p.setPen(QColor(theme.MUTED))
+            p.drawText(QPointF(lx, ly), "│ raya roja = sin respuesta")
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         x0, x1, _ = self._range
@@ -138,7 +155,7 @@ class LineChart(QWidget):
             if not pts:
                 continue
             x, y = min(pts, key=lambda pt: abs(pt[0].timestamp() - target))
-            lines.append(f"{name}: {'sin respuesta' if y is None else f'{y:.0f} {self.unit}'}")
+            lines.append(f"{name}: {'sin respuesta' if y is None else self.fmt(y)}")
             when = x.strftime("%d/%m %H:%M")
         if lines:
             QToolTip.showText(event.globalPosition().toPoint(), when + "\n" + "\n".join(lines), self)
@@ -174,7 +191,7 @@ class BarChart(QWidget):
         for i, (lab, v, hl) in enumerate(self.bars):
             cx = rect.left() + slot * (i + 0.5)
             h = v / vmax * rect.height()
-            color = QColor(theme.ACCENT if hl else "#b9c4cf")
+            color = QColor(theme.ACCENT if hl else theme.CHART_BAR)
             p.setPen(Qt.NoPen)
             p.setBrush(color)
             p.drawRoundedRect(QRectF(cx - bw / 2, rect.bottom() - h, bw, max(h, 2)), 3, 3)

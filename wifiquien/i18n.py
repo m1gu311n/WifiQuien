@@ -67,8 +67,10 @@ EN: dict[str, str] = {
 
 
 from wifiquien.i18n_en import EN_UI  # noqa: E402
+from wifiquien.i18n_en04 import EN_04  # noqa: E402
 
 EN.update(EN_UI)
+EN.update(EN_04)
 
 
 def set_language(lang: str) -> None:

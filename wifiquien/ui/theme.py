@@ -1,95 +1,163 @@
-"""Colores y hoja de estilos de la ventana.
+"""Sistema de diseño de WifiQuién: paletas clara y oscura, tipografía y hoja de estilos.
 
-Un único sitio para el aspecto: fondo gris muy claro, tarjetas blancas con bordes suaves,
-barra lateral oscura y un solo color de acento (verde azulado) para lo positivo.
-El rojo se reserva para riesgos reales y el ámbar para «conviene mirarlo».
+Un único sitio para el aspecto. Las páginas leen los colores como `theme.ACCENT`, `theme.TEXT`…
+en el momento de pintar, así que cambiar de tema solo exige volver a construir la interfaz
+(`MainWindow.rebuild_ui`).
+
+Principios:
+- Superficies neutras y un solo color de marca (verde azulado «WifiQuién») para lo positivo
+  y las acciones principales.
+- El rojo se reserva para riesgos reales, el ámbar para «conviene mirarlo» y el azul para
+  información o tareas manuales.
+- El modo oscuro tiene su propia paleta (no es una inversión): fondos azul pizarra, texto
+  con contraste AA y colores de estado más luminosos para que se lean sobre fondo oscuro.
 """
 
 from __future__ import annotations
 
-BG = "#f3f5f8"
-SURFACE = "#ffffff"
-BORDER = "#e1e6ed"
-TEXT = "#1d2733"
-MUTED = "#677485"
-ACCENT = "#0f8f87"
-ACCENT_DARK = "#0b746d"
-ACCENT_SOFT = "#e2f3f1"
-DANGER = "#c93c3c"
-DANGER_SOFT = "#fbe9e9"
-WARN = "#b07400"
-WARN_SOFT = "#fdf2dd"
-INFO = "#3866c9"
-INFO_SOFT = "#e7eefb"
-NEUTRAL_SOFT = "#eef1f5"
-SIDEBAR = "#15212c"
-SIDEBAR_TEXT = "#c3cdd8"
-SIDEBAR_HOVER = "#203141"
-
-# nivel -> (color, fondo suave, texto corto)
-LEVELS = {
-    "ok": (ACCENT, ACCENT_SOFT, "Bien"),
-    "ojo": (WARN, WARN_SOFT, "Revisar"),
-    "riesgo": (DANGER, DANGER_SOFT, "Riesgo"),
-    "manual": (INFO, INFO_SOFT, "Compruébalo tú"),
-    "info": (MUTED, NEUTRAL_SOFT, "Info"),
+LIGHT = {
+    "BG": "#f4f6f9", "SURFACE": "#ffffff", "SURFACE_2": "#f8fafc", "BORDER": "#e2e7ee", "LINE": "#eef1f5",
+    "TEXT": "#18212c", "MUTED": "#64717f", "FAINT": "#9aa6b3",
+    "ACCENT": "#0e8a82", "ACCENT_DARK": "#0a6f68", "ACCENT_SOFT": "#e1f3f1", "ON_ACCENT": "#ffffff",
+    "DANGER": "#c8373a", "DANGER_SOFT": "#fbe8e8",
+    "WARN": "#a86b00", "WARN_SOFT": "#fdf1db",
+    "INFO": "#3462c4", "INFO_SOFT": "#e6edfb",
+    "NEUTRAL_SOFT": "#edf0f4",
+    "SIDEBAR": "#111b25", "SIDEBAR_TEXT": "#b9c5d1", "SIDEBAR_HOVER": "#1b2835", "SIDEBAR_MUTED": "#6b7d8f",
+    "SCROLL": "#cbd3dc", "SCROLL_HOVER": "#a9b5c2", "CHART_GRID": "#edf0f4", "CHART_BAR": "#bcc7d2",
+    "LINK_LINE": "#cdd6df", "CODE_BG": "#eef3f6", "TOOLTIP_BG": "#18212c", "TOOLTIP_TEXT": "#ffffff",
+    "DISABLED_BG": "#f3f5f7", "DISABLED_TEXT": "#a3adb8", "PRIMARY_DISABLED": "#9fcfcb",
 }
 
+DARK = {
+    "BG": "#0d1319", "SURFACE": "#141c24", "SURFACE_2": "#18212b", "BORDER": "#253240", "LINE": "#1d2833",
+    "TEXT": "#e3e9ef", "MUTED": "#91a0b0", "FAINT": "#5f6f80",
+    "ACCENT": "#2dbcae", "ACCENT_DARK": "#25a397", "ACCENT_SOFT": "#12312f", "ON_ACCENT": "#06201d",
+    "DANGER": "#f07070", "DANGER_SOFT": "#3a1c1f",
+    "WARN": "#e6a940", "WARN_SOFT": "#36290f",
+    "INFO": "#78a2f2", "INFO_SOFT": "#1a2742",
+    "NEUTRAL_SOFT": "#1c2630",
+    "SIDEBAR": "#0a0f14", "SIDEBAR_TEXT": "#aebbc8", "SIDEBAR_HOVER": "#151f29", "SIDEBAR_MUTED": "#5c6d7e",
+    "SCROLL": "#2b3846", "SCROLL_HOVER": "#3b4b5c", "CHART_GRID": "#1f2a35", "CHART_BAR": "#3a4a5a",
+    "LINK_LINE": "#304050", "CODE_BG": "#1c2732", "TOOLTIP_BG": "#e3e9ef", "TOOLTIP_TEXT": "#0d1319",
+    "DISABLED_BG": "#161e26", "DISABLED_TEXT": "#55636f", "PRIMARY_DISABLED": "#1f5550",
+}
+
+MODES = {"claro": LIGHT, "oscuro": DARK}
+MODE = "claro"
 FONT = "Segoe UI"
+FONT_MONO = "Cascadia Mono"
 
-QSS = f"""
-* {{ font-family: '{FONT}', 'Noto Sans', 'Ubuntu', sans-serif; font-size: 10pt; color: {TEXT}; }}
+# Estos nombres se rellenan con la paleta activa (ver `set_mode`)
+BG = SURFACE = SURFACE_2 = BORDER = LINE = TEXT = MUTED = FAINT = ""
+ACCENT = ACCENT_DARK = ACCENT_SOFT = ON_ACCENT = ""
+DANGER = DANGER_SOFT = WARN = WARN_SOFT = INFO = INFO_SOFT = NEUTRAL_SOFT = ""
+SIDEBAR = SIDEBAR_TEXT = SIDEBAR_HOVER = SIDEBAR_MUTED = ""
+SCROLL = SCROLL_HOVER = CHART_GRID = CHART_BAR = LINK_LINE = CODE_BG = TOOLTIP_BG = TOOLTIP_TEXT = ""
+DISABLED_BG = DISABLED_TEXT = PRIMARY_DISABLED = ""
+LEVELS: dict[str, tuple[str, str, str]] = {}
+SEVERITY: dict[str, tuple[str, str]] = {}
+
+
+def set_mode(mode: str) -> None:
+    """Activa la paleta "claro" u "oscuro" (cualquier otro valor: claro)."""
+    global MODE, LEVELS, SEVERITY
+    MODE = mode if mode in MODES else "claro"
+    globals().update(MODES[MODE])
+    # nivel -> (color, fondo suave, texto corto)
+    LEVELS = {
+        "ok": (ACCENT, ACCENT_SOFT, "Bien"),
+        "ojo": (WARN, WARN_SOFT, "Revisar"),
+        "riesgo": (DANGER, DANGER_SOFT, "Riesgo"),
+        "manual": (INFO, INFO_SOFT, "Compruébalo tú"),
+        "info": (MUTED, NEUTRAL_SOFT, "Info"),
+    }
+    # gravedad de alertas y auditoría -> (color, fondo suave)
+    SEVERITY = {
+        "info": (MUTED, NEUTRAL_SOFT),
+        "baja": (INFO, INFO_SOFT),
+        "media": (WARN, WARN_SOFT),
+        "alta": (DANGER, DANGER_SOFT),
+        "critica": ("#ffffff" if MODE == "claro" else "#1a0607", DANGER),
+    }
+
+
+set_mode("claro")
+
+
+def is_dark() -> bool:
+    return MODE == "oscuro"
+
+
+def qss() -> str:
+    return f"""
+* {{ font-family: '{FONT}', 'Inter', 'Noto Sans', 'Ubuntu', sans-serif; font-size: 10pt; color: {TEXT}; }}
 QMainWindow, #content, QStackedWidget, #page {{ background: {BG}; }}
-QDialog {{ background: {BG}; }}
+QDialog, QMessageBox, QInputDialog {{ background: {BG}; }}
 
-#sidebar {{ background: {SIDEBAR}; }}
+#sidebar {{ background: {SIDEBAR}; border-right: 1px solid {SIDEBAR_HOVER}; }}
 #sidebar QLabel {{ color: {SIDEBAR_TEXT}; }}
-#brand {{ color: white; font-size: 15pt; font-weight: 600; }}
-#brandSub {{ color: #8a99a8; font-size: 8.5pt; }}
+#brand {{ color: #ffffff; font-size: 14.5pt; font-weight: 700; letter-spacing: 0.2px; }}
+#brandSub {{ color: {SIDEBAR_MUTED}; font-size: 8.5pt; }}
 #nav {{ background: transparent; border: none; outline: 0; }}
-#nav::item {{ color: {SIDEBAR_TEXT}; padding: 8px 12px; margin: 1px 10px; border-radius: 7px; }}
-#nav::item:selected {{ background: {ACCENT}; color: white; }}
+#nav::item {{ color: {SIDEBAR_TEXT}; padding: 5px 10px; margin: 0px 10px; border-radius: 7px; }}
+#nav::item:selected {{ background: {SIDEBAR_HOVER}; color: #ffffff; border-left: 3px solid {ACCENT}; }}
 #nav::item:hover:!selected {{ background: {SIDEBAR_HOVER}; }}
-#nav::item:disabled {{ color: #6f8193; font-size: 8pt; font-weight: 600; padding-top: 14px; }}
+#nav::item:disabled {{ color: {SIDEBAR_MUTED}; font-size: 7.6pt; font-weight: 700; padding-top: 9px; padding-bottom: 2px; }}
+QPushButton#themeToggle {{ background: transparent; border: 1px solid {SIDEBAR_HOVER}; color: {SIDEBAR_TEXT};
+    border-radius: 7px; padding: 6px 10px; text-align: left; }}
+QPushButton#themeToggle:hover {{ background: {SIDEBAR_HOVER}; color: #ffffff; border-color: {SIDEBAR_HOVER}; }}
 
 #topbar {{ background: {SURFACE}; border-bottom: 1px solid {BORDER}; }}
 #topTitle {{ font-size: 11pt; font-weight: 600; }}
+#crumb {{ color: {MUTED}; font-size: 8.5pt; font-weight: 600; }}
 
 QFrame#card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QFrame#card:hover[clickable="true"] {{ border-color: {ACCENT}; }}
 QFrame#soft {{ border-radius: 8px; }}
+QFrame#divider {{ background: {LINE}; max-height: 1px; min-height: 1px; border: none; }}
 QLabel {{ background: transparent; }}
-QLabel#h1 {{ font-size: 19pt; font-weight: 600; }}
+QLabel#h1 {{ font-size: 18pt; font-weight: 650; }}
 QLabel#h2 {{ font-size: 12.5pt; font-weight: 600; }}
 QLabel#h3 {{ font-size: 10.5pt; font-weight: 600; }}
+QLabel#eyebrow {{ color: {MUTED}; font-size: 8pt; font-weight: 700; letter-spacing: 0.6px; }}
 QLabel#muted {{ color: {MUTED}; }}
 QLabel#small {{ color: {MUTED}; font-size: 8.8pt; }}
-QLabel#big {{ font-size: 22pt; font-weight: 600; }}
-QLabel#mono {{ font-family: Consolas, 'DejaVu Sans Mono', monospace; }}
+QLabel#big {{ font-size: 21pt; font-weight: 650; }}
+QLabel#metric {{ font-size: 15pt; font-weight: 650; }}
+QLabel#mono {{ font-family: '{FONT_MONO}', Consolas, 'DejaVu Sans Mono', monospace; }}
 
 QPushButton {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 7px; padding: 7px 14px; }}
 QPushButton:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
 QPushButton:pressed {{ background: {ACCENT_SOFT}; }}
-QPushButton:disabled {{ color: #a3adb8; background: #f6f7f9; }}
-QPushButton[kind="primary"] {{ background: {ACCENT}; color: white; border: 1px solid {ACCENT}; font-weight: 600; }}
-QPushButton[kind="primary"]:hover {{ background: {ACCENT_DARK}; color: white; }}
-QPushButton[kind="primary"]:disabled {{ background: #9fcfcb; border-color: #9fcfcb; color: white; }}
+QPushButton:disabled {{ color: {DISABLED_TEXT}; background: {DISABLED_BG}; }}
+QPushButton[kind="primary"] {{ background: {ACCENT}; color: {ON_ACCENT}; border: 1px solid {ACCENT}; font-weight: 600; }}
+QPushButton[kind="primary"]:hover {{ background: {ACCENT_DARK}; color: {ON_ACCENT}; }}
+QPushButton[kind="primary"]:disabled {{ background: {PRIMARY_DISABLED}; border-color: {PRIMARY_DISABLED}; color: {ON_ACCENT}; }}
+QPushButton[kind="danger"] {{ background: {DANGER}; color: #ffffff; border: 1px solid {DANGER}; font-weight: 600; }}
+QPushButton[kind="danger"]:hover {{ background: {DANGER}; color: #ffffff; border-color: {TEXT}; }}
 QPushButton[kind="link"] {{ border: none; background: transparent; color: {ACCENT}; padding: 2px 4px; font-weight: 600; }}
 QPushButton[kind="link"]:hover {{ text-decoration: underline; }}
+QPushButton[kind="seg"] {{ border-radius: 0; padding: 5px 12px; margin: 0; }}
+QPushButton[kind="seg"]:checked {{ background: {ACCENT_SOFT}; color: {ACCENT}; border-color: {ACCENT}; font-weight: 600; }}
+QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px; }}
+QToolButton:hover {{ background: {NEUTRAL_SOFT}; border-color: {BORDER}; }}
 
-QLineEdit, QComboBox, QPlainTextEdit, QTextEdit, QSpinBox {{
+QLineEdit, QComboBox, QPlainTextEdit, QTextEdit, QSpinBox, QDateEdit {{
     background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 7px; padding: 6px 8px;
-    selection-background-color: {ACCENT}; selection-color: white; }}
-QLineEdit, QComboBox {{ min-height: 22px; }}
-QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {ACCENT}; }}
-QComboBox::drop-down {{ border: none; width: 22px; }}
+    selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
+QLineEdit, QComboBox, QDateEdit {{ min-height: 22px; }}
+QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus, QDateEdit:focus {{ border-color: {ACCENT}; }}
+QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; border: 1px solid {BORDER};
     selection-background-color: {ACCENT_SOFT}; selection-color: {TEXT}; outline: 0; }}
+QCalendarWidget QWidget {{ background: {SURFACE}; alternate-background-color: {SURFACE_2}; }}
 
 QTableWidget, QTreeWidget, QListWidget#plain {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 9px;
-    gridline-color: transparent; alternate-background-color: #f8fafb; outline: 0;
+    gridline-color: transparent; alternate-background-color: {SURFACE_2}; outline: 0;
     selection-background-color: {ACCENT_SOFT}; selection-color: {TEXT}; }}
-QTableWidget::item {{ padding: 4px 8px; border-bottom: 1px solid #eef1f4; }}
+QTableWidget::item {{ padding: 4px 8px; border-bottom: 1px solid {LINE}; }}
+QListWidget#plain::item {{ padding: 8px; border-bottom: 1px solid {LINE}; }}
 QHeaderView::section {{ background: {SURFACE}; border: none; border-bottom: 1px solid {BORDER};
     padding: 9px 8px; font-weight: 600; color: {MUTED}; }}
 QTableCornerButton::section {{ background: {SURFACE}; border: none; }}
@@ -110,24 +178,43 @@ QProgressBar#gauge::chunk {{ border-radius: 7px; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: #c9d1da; border-radius: 4px; min-height: 30px; }}
-QScrollBar::handle:vertical:hover {{ background: #aab5c1; }}
+QScrollBar::handle:vertical {{ background: {SCROLL}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {SCROLL_HOVER}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
-QScrollBar::handle:horizontal {{ background: #c9d1da; border-radius: 4px; min-width: 30px; }}
+QScrollBar::handle:horizontal {{ background: {SCROLL}; border-radius: 4px; min-width: 30px; }}
 
-QCheckBox {{ spacing: 8px; }}
-QToolTip {{ background: {TEXT}; color: white; border: none; padding: 6px 8px; border-radius: 4px; }}
-QMenu {{ background: {SURFACE}; border: 1px solid {BORDER}; padding: 4px; }}
+QCheckBox, QRadioButton {{ spacing: 8px; }}
+QToolTip {{ background: {TOOLTIP_BG}; color: {TOOLTIP_TEXT}; border: none; padding: 6px 8px; border-radius: 4px; }}
+QMenu {{ background: {SURFACE}; border: 1px solid {BORDER}; padding: 4px; border-radius: 8px; }}
 QMenu::item {{ padding: 6px 18px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {ACCENT_SOFT}; color: {TEXT}; }}
+QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 6px; }}
 QGraphicsView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 """
 
 
-def apply(app) -> None:
-    from PySide6.QtGui import QFont
+def apply(app, mode: str | None = None) -> None:
+    from PySide6.QtGui import QColor, QFont, QPalette
 
+    if mode is not None:
+        set_mode(mode)
     app.setStyle("Fusion")  # base neutra igual en Windows y Linux
     app.setFont(QFont(FONT, 10))
-    app.setStyleSheet(QSS)
+    pal = QPalette()
+    for role, color in [(QPalette.Window, BG), (QPalette.Base, SURFACE), (QPalette.AlternateBase, SURFACE_2),
+                        (QPalette.Text, TEXT), (QPalette.WindowText, TEXT), (QPalette.Button, SURFACE),
+                        (QPalette.ButtonText, TEXT), (QPalette.Highlight, ACCENT),
+                        (QPalette.HighlightedText, ON_ACCENT), (QPalette.ToolTipBase, TOOLTIP_BG),
+                        (QPalette.ToolTipText, TOOLTIP_TEXT), (QPalette.PlaceholderText, FAINT)]:
+        pal.setColor(role, QColor(color))
+    app.setPalette(pal)
+    app.setStyleSheet(qss())
+
+
+# compatibilidad con código antiguo que leía theme.QSS
+def __getattr__(name):
+    if name == "QSS":
+        return qss()
+    raise AttributeError(name)

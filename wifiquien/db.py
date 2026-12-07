@@ -18,7 +18,7 @@ from wifiquien.classify import label as type_label
 from wifiquien.paths import data_dir
 from wifiquien.scanner import Device
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -82,6 +82,67 @@ CREATE TABLE IF NOT EXISTS latency (
     internet_ms REAL
 );
 CREATE INDEX IF NOT EXISTS latency_net_at ON latency(network, at);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    category TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    device_key TEXT,
+    title TEXT NOT NULL,
+    detail TEXT,
+    reason TEXT,
+    advice TEXT,
+    dedup TEXT,
+    reviewed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS alerts_net_at ON alerts(network, at);
+CREATE TABLE IF NOT EXISTS audits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    findings TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS risk_status (
+    network TEXT NOT NULL,
+    risk_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (network, risk_id)
+);
+CREATE TABLE IF NOT EXISTS traffic (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    rx INTEGER NOT NULL,
+    tx INTEGER NOT NULL,
+    seconds REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS traffic_net_at ON traffic(network, scope, at);
+CREATE TABLE IF NOT EXISTS access_rules (
+    network TEXT NOT NULL,
+    mac TEXT NOT NULL,
+    device_key TEXT,
+    name TEXT,
+    action TEXT NOT NULL,
+    reason TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (network, mac)
+);
+CREATE TABLE IF NOT EXISTS access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    mac TEXT NOT NULL,
+    name TEXT,
+    operation TEXT NOT NULL,
+    result TEXT NOT NULL,
+    detail TEXT
+);
 CREATE TABLE IF NOT EXISTS speedtests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     network TEXT NOT NULL,
@@ -94,12 +155,19 @@ CREATE TABLE IF NOT EXISTS speedtests (
 
 # Columnas añadidas en la 0.3.0 (se crean solas en bases de datos antiguas)
 EXTRA_COLUMNS = {
-    "devices": [("notes", "TEXT"), ("room", "TEXT"), ("watch", "INTEGER NOT NULL DEFAULT 0")],
+    "devices": [("notes", "TEXT"), ("room", "TEXT"), ("watch", "INTEGER NOT NULL DEFAULT 0"),
+                # 0.4.0
+                ("tags", "TEXT"), ("trust", "TEXT")],
     "events": [("detail", "TEXT")],
 }
 
 # Tipos de evento del historial
 NEW, JOINED, LEFT, PORTS = "nuevo", "entra", "sale", "puertos"
+IP_CHANGE, MAC_CHANGE, GONE = "cambio_ip", "cambio_mac", "desaparecido"
+CONFIG, AUDIT, BLOCK, UNBLOCK = "config", "auditoria", "bloqueo", "desbloqueo"
+
+# Nivel de confianza de un aparato (lo decide siempre el usuario)
+TRUST_OWN, TRUST_TRUSTED = "propio", "confianza"
 
 
 def default_path() -> Path:
@@ -127,6 +195,8 @@ class StoredDevice:
     notes: str | None = None
     room: str | None = None
     watch: bool = False
+    tags: list[str] = field(default_factory=list)
+    trust: str | None = None
     is_new: bool = False
     online: bool = False
     ipv6: list[str] = field(default_factory=list)
@@ -152,6 +222,20 @@ class StoredDevice:
     @property
     def is_camera(self) -> bool:
         return self.device_type == "camara"
+
+    @property
+    def trusted(self) -> bool:
+        return self.trust in (TRUST_OWN, TRUST_TRUSTED) or self.is_self or self.is_gateway
+
+    @property
+    def identified(self) -> bool:
+        """¿Sabemos qué es? (nombre puesto, nombre de red, o fabricante real)."""
+        return bool(self.alias or self.hostname or (self.vendor and self.vendor != oui.UNKNOWN_LABEL))
+
+    @property
+    def status(self) -> str:
+        """activo / inactivo, según el último escaneo."""
+        return "activo" if self.online else "inactivo"
 
 
 @dataclass
@@ -314,6 +398,9 @@ class Store:
             (d.key, d.mac, row["key"], network),
         )
         self.conn.execute("UPDATE events SET key=? WHERE key=? AND network=?", (d.key, row["key"], network))
+        self.conn.execute(
+            "INSERT INTO events(network, at, key, kind, detail) VALUES(?,?,?,?,?)",
+            (network, _now(), d.key, MAC_CHANGE, f"{row['mac']} → {d.mac} ({d.hostname})"))
         return True
 
     def record_scan(self, network: str, devices: list[Device]) -> list[StoredDevice]:
@@ -334,12 +421,16 @@ class Store:
         with self.conn:
             for d in devices:
                 exists = self.conn.execute(
-                    "SELECT open_ports FROM devices WHERE key=? AND network=?", (d.key, network)
+                    "SELECT open_ports, ip FROM devices WHERE key=? AND network=?", (d.key, network)
                 ).fetchone()
                 if not exists and self._merge_private(network, d):
                     exists = self.conn.execute(
-                        "SELECT open_ports FROM devices WHERE key=? AND network=?", (d.key, network)
+                        "SELECT open_ports, ip FROM devices WHERE key=? AND network=?", (d.key, network)
                     ).fetchone()
+                if exists and not first_scan and exists["ip"] and d.ip and exists["ip"] != d.ip:
+                    self.conn.execute(
+                        "INSERT INTO events(network, at, key, kind, detail) VALUES(?,?,?,?,?)",
+                        (network, now, d.key, IP_CHANGE, f"{exists['ip']} → {d.ip}"))
                 if exists:
                     ports = json.loads(exists["open_ports"]) if exists["open_ports"] else None
                     auto = classify(d.vendor, d.hostname, d.mac, ports, d.is_gateway, d.is_self)
@@ -500,6 +591,122 @@ class Store:
         ).fetchall()
         return [SpeedResult(r["at"], r["down_mbps"], r["up_mbps"], r["ping_ms"]) for r in rows]
 
+    # --- tráfico --------------------------------------------------------------
+    def record_traffic(self, network: str, scope: str, rx: int, tx: int, seconds: float,
+                       keep_days: int = 400) -> None:
+        """Guarda bytes medidos en un intervalo. `scope`: "internet" (router) o "equipo"."""
+        if rx < 0 or tx < 0 or seconds <= 0:
+            raise ValueError("tráfico no válido")
+        from datetime import timedelta
+
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO traffic(network, at, scope, rx, tx, seconds) VALUES(?,?,?,?,?,?)",
+                (network, _now(), scope, int(rx), int(tx), float(seconds)))
+            cutoff = (datetime.now() - timedelta(days=keep_days)).isoformat(timespec="seconds")
+            self.conn.execute("DELETE FROM traffic WHERE at<?", (cutoff,))
+
+    def traffic_series(self, network: str, scope: str, hours: float, bucket: str = "hour"
+                       ) -> list[tuple[str, int, int]]:
+        """Suma por hora ("hour") o por día ("day"): [(inicio, bytes recibidos, bytes enviados)]."""
+        from datetime import timedelta
+
+        width = {"minute": 16, "hour": 13, "day": 10}[bucket]
+        since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+        rows = self.conn.execute(
+            f"SELECT substr(at, 1, {width}) AS b, SUM(rx) AS rx, SUM(tx) AS tx FROM traffic "
+            "WHERE network=? AND scope=? AND at>=? GROUP BY b ORDER BY b",
+            (network, scope, since)).fetchall()
+        return [(r["b"], r["rx"], r["tx"]) for r in rows]
+
+    def traffic_total(self, network: str, scope: str, hours: float) -> tuple[int, int, float]:
+        """Bytes recibidos, enviados y segundos realmente medidos en las últimas `hours` horas."""
+        from datetime import timedelta
+
+        since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+        r = self.conn.execute(
+            "SELECT COALESCE(SUM(rx),0), COALESCE(SUM(tx),0), COALESCE(SUM(seconds),0) FROM traffic "
+            "WHERE network=? AND scope=? AND at>=?", (network, scope, since)).fetchone()
+        return int(r[0]), int(r[1]), float(r[2])
+
+    # --- auditorías ------------------------------------------------------------
+    def record_audit(self, network: str, score: int, findings: list[dict]) -> None:
+        with self.conn:
+            self.conn.execute("INSERT INTO audits(network, at, score, findings) VALUES(?,?,?,?)",
+                              (network, _now(), int(score), json.dumps(findings, ensure_ascii=False)))
+
+    def audits(self, network: str, limit: int = 30) -> list[tuple[str, int, list[dict]]]:
+        rows = self.conn.execute("SELECT at, score, findings FROM audits WHERE network=? ORDER BY id DESC LIMIT ?",
+                                 (network, limit)).fetchall()
+        return [(r["at"], r["score"], json.loads(r["findings"])) for r in rows]
+
+    def risk_statuses(self, network: str) -> dict[str, str]:
+        return {r["risk_id"]: r["status"] for r in
+                self.conn.execute("SELECT risk_id, status FROM risk_status WHERE network=?", (network,))}
+
+    def set_risk_status(self, network: str, risk_id: str, status: str | None) -> None:
+        """pendiente (None), resuelto o aceptado (el usuario asume el riesgo)."""
+        with self.conn:
+            if status is None:
+                self.conn.execute("DELETE FROM risk_status WHERE network=? AND risk_id=?", (network, risk_id))
+            else:
+                if status not in ("resuelto", "aceptado"):
+                    raise ValueError("estado no válido")
+                self.conn.execute(
+                    "INSERT INTO risk_status(network, risk_id, status, at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(network, risk_id) DO UPDATE SET status=excluded.status, at=excluded.at",
+                    (network, risk_id, status, _now()))
+
+    # --- control de acceso -----------------------------------------------------
+    def access_rules(self, network: str) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM access_rules WHERE network=? ORDER BY updated_at DESC",
+                                 (network,)).fetchall()
+
+    def access_rule(self, network: str, mac: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM access_rules WHERE network=? AND mac=?",
+                                 (network, mac.upper())).fetchone()
+
+    def save_access_rule(self, network: str, mac: str, device_key: str | None, name: str, action: str,
+                         reason: str, status: str) -> None:
+        now = _now()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO access_rules(network, mac, device_key, name, action, reason, status, created_at, "
+                "updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(network, mac) DO UPDATE SET "
+                "device_key=excluded.device_key, name=excluded.name, action=excluded.action, "
+                "reason=excluded.reason, status=excluded.status, updated_at=excluded.updated_at",
+                (network, mac.upper(), device_key, name, action, reason, status, now, now))
+
+    def set_access_status(self, network: str, mac: str, status: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE access_rules SET status=?, updated_at=? WHERE network=? AND mac=?",
+                              (status, _now(), network, mac.upper()))
+
+    def delete_access_rule(self, network: str, mac: str) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM access_rules WHERE network=? AND mac=?", (network, mac.upper()))
+
+    def log_access(self, network: str, mac: str, name: str, operation: str, result: str,
+                   detail: str = "") -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO access_log(network, at, mac, name, operation, result, detail) VALUES(?,?,?,?,?,?,?)",
+                (network, _now(), mac.upper(), name, operation, result, detail))
+
+    def access_log(self, network: str, limit: int = 200) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM access_log WHERE network=? ORDER BY id DESC LIMIT ?",
+                                 (network, limit)).fetchall()
+
+    def seen_since(self, network: str, key: str, since: str) -> bool:
+        """¿Ha aparecido el aparato en algún escaneo posterior a `since`?"""
+        return self.conn.execute(
+            "SELECT 1 FROM scan_devices sd JOIN scans s ON s.id=sd.scan_id WHERE s.network=? AND sd.key=? "
+            "AND s.at>? LIMIT 1", (network, key, since)).fetchone() is not None
+
+    def scans_since(self, network: str, since: str) -> int:
+        return self.conn.execute(f"SELECT COUNT(*) FROM scans WHERE network=? AND at>? AND {self._HAS_MEMBERS}",
+                                 (network, since)).fetchone()[0]
+
     # --- cortes de conexión --------------------------------------------------
     def record_connectivity(self, network: str, status: str) -> str | None:
         """Guarda un corte cuando empieza y lo cierra cuando vuelve. `status` es monitor.OK/NO_INTERNET/NO_RED.
@@ -567,6 +774,7 @@ class Store:
                 open_ports=json.loads(r["open_ports"]) if r["open_ports"] else None,
                 ports_checked_at=r["ports_checked_at"],
                 notes=r["notes"], room=r["room"], watch=bool(r["watch"]),
+                tags=[x for x in (r["tags"] or "").split(",") if x], trust=r["trust"],
             )
             for r in rows
         ]
@@ -619,6 +827,68 @@ class Store:
     def set_watch(self, network: str, ident: str, watch: bool) -> bool:
         return self._update(network, ident, "watch=?", int(watch))
 
+    def set_tags(self, network: str, ident: str, tags: list[str]) -> bool:
+        clean = sorted({x.strip().replace(",", " ")[:30] for x in tags if x.strip()})
+        return self._update(network, ident, "tags=?", ",".join(clean) or None)
+
+    def set_trust(self, network: str, ident: str, trust: str | None) -> bool:
+        """propio / confianza / None. Un aparato de confianza cuenta también como conocido."""
+        if trust not in (None, TRUST_OWN, TRUST_TRUSTED):
+            raise ValueError("nivel de confianza no válido")
+        if trust:
+            return self._update(network, ident, "trust=?, known=1", trust)
+        return self._update(network, ident, "trust=NULL")
+
+    # --- historial genérico --------------------------------------------------
+    def add_event(self, network: str, kind: str, detail: str, key: str = "") -> None:
+        """Eventos que no salen de un escaneo: cambios de ajustes, auditorías, bloqueos…"""
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO events(network, at, key, kind, detail) VALUES(?,?,?,?,?)",
+                (network, _now(), key, kind, detail))
+
+    def device_events(self, network: str, key: str, limit: int = 200) -> list[Event]:
+        return [e for e in self.events(network, limit=5000) if e.key == key][:limit]
+
+    def events_between(self, network: str, since: str | None = None, until: str | None = None,
+                       kinds: list[str] | None = None, text: str = "", limit: int = 2000) -> list[Event]:
+        out = []
+        needle = text.strip().lower()
+        for e in self.events(network, limit=20000):
+            if since and e.at < since:
+                continue
+            if until and e.at > until:
+                continue
+            if kinds and e.kind not in kinds:
+                continue
+            if needle and needle not in f"{e.name} {e.ip or ''} {e.detail or ''} {e.key}".lower():
+                continue
+            out.append(e)
+            if len(out) >= limit:
+                break
+        return out
+
+    def export_events_csv(self, events: list[Event], path: Path | str) -> int:
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["Fecha", "Hora", "Tipo", "Aparato", "IP", "MAC/clave", "Detalle"])
+            for e in events:
+                w.writerow([e.at[:10], e.at[11:19], e.kind, e.name if e.key else "", e.ip or "",
+                            e.key, e.detail or ""])
+        return len(events)
+
+    def scan_history(self, network: str, key: str, last: int = 30) -> tuple[int, int]:
+        """En cuántos de los últimos `last` escaneos apareció el aparato: (vistos, total)."""
+        ids = [r["id"] for r in self.conn.execute(
+            f"SELECT id FROM scans WHERE network=? AND {self._HAS_MEMBERS} ORDER BY id DESC LIMIT ?",
+            (network, last))]
+        if not ids:
+            return 0, 0
+        seen = self.conn.execute(
+            f"SELECT COUNT(*) FROM scan_devices WHERE key=? AND scan_id IN ({','.join('?' * len(ids))})",
+            (key, *ids)).fetchone()[0]
+        return seen, len(ids)
+
     def set_ports(self, network: str, ident: str, ports: list[int]) -> bool:
         d = self.device(network, ident)
         if not d:
@@ -645,11 +915,11 @@ class Store:
         devs = self.devices(network)
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
-            w.writerow(["Nombre", "Tipo", "Habitación", "IP", "MAC", "Fabricante", "Conocido",
-                        "Puertos abiertos", "Notas", "Visto por primera vez", "Visto por última vez"])
+            w.writerow(["Nombre", "Tipo", "Habitación", "IP", "MAC", "Fabricante", "Conocido", "Confianza",
+                        "Etiquetas", "Puertos abiertos", "Notas", "Visto por primera vez", "Visto por última vez"])
             for d in devs:
                 ports = ", ".join(map(str, d.open_ports)) if d.open_ports is not None else ""
                 w.writerow([d.display_name, type_label(d.device_type), d.room or "", d.ip, d.mac or "",
-                            d.vendor or "", "Sí" if d.known else "No", ports, d.notes or "",
-                            d.first_seen, d.last_seen])
+                            d.vendor or "", "Sí" if d.known else "No", d.trust or "", ", ".join(d.tags),
+                            ports, d.notes or "", d.first_seen, d.last_seen])
         return len(devs)

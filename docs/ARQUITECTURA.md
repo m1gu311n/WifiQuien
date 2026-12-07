@@ -1,0 +1,155 @@
+# WifiQuién: arquitectura técnica (0.4.0)
+
+## Tecnología
+
+| Pieza | Elección | Por qué |
+| --- | --- | --- |
+| Lenguaje | Python 3.10+ | Ya era la base del proyecto; multiplataforma |
+| Interfaz | PySide6 (QtWidgets + QtSvg) | Nativa en Windows y Linux; los iconos son SVG propios |
+| Persistencia | SQLite (módulo estándar `sqlite3`) | Local, sin servidor; esquema migrable |
+| Red | Biblioteca estándar (sockets, `urllib`, `ctypes`) y órdenes del sistema (`ping`, `arp`, `netsh`, `ip`) | Sin dependencias ni permisos de administrador |
+| Empaquetado | PyInstaller (.exe), Inno Setup (instalador), tar.gz (Linux) | |
+
+La única dependencia de terceros sigue siendo **PySide6**. No se ha añadido ninguna en la 0.4.0.
+
+## Capas
+
+```
+                ┌────────────────────────── interfaz (wifiquien/ui) ──────────────────────────┐
+                │ window.py (navegación, bandeja, orquestación)                                │
+                │ pages_home · pages_net · pages_conn · pages_traffic · pages_guard · pages_sec │
+                │ pages_learn · pages_settings · dialogs · netmap · charts · icons · theme     │
+                └───────────────┬───────────────────────────────────────────────┬──────────────┘
+                                │ llama a                                        │ hilos (run_in_thread)
+ lógica de negocio  ┌───────────▼──────────┐  ┌─────────────┐  ┌────────────┐  ┌─▼───────────────────┐
+ (sin Qt, probada)  │ intrusion · alerts   │  │ audit       │  │ access     │  │ traffic · monitor   │
+                    │ (detector y motor    │  │ (nota y     │  │ (bloqueo   │  │ speedtest · dhcp    │
+                    │  de alertas)         │  │  riesgos)   │  │  verificado)│  │ dns_check · ipv6    │
+                    └───────────┬──────────┘  └──────┬──────┘  └─────┬──────┘  └─┬───────────────────┘
+                                │                    │               │ routers.py (adaptadores por marca)
+ descubrimiento     scanner · net · names · oui · classify · router_check · router_info · upnp · security
+ persistencia       db.py (Store, SQLite) ── data_dir(): %LOCALAPPDATA%\WifiQuien  /  ~/.local/share/wifiquien
+```
+
+Reglas que sigue el código:
+- La lógica de negocio no importa Qt: se prueba con `unittest` sin pantalla.
+- Todo el trabajo de red va en hilos (`ui/common.run_in_thread`); el resultado se procesa en el hilo de la
+  ventana, que es el único que toca SQLite.
+- Los colores se leen del tema activo (`theme.ACCENT`, …) al pintar; cambiar de tema reconstruye la interfaz
+  (`MainWindow.rebuild_ui`) sin perder el estado.
+
+## Estructura de carpetas
+
+```
+wifiquien/
+  alerts.py         motor central de alertas (gravedad, categorías, duplicados, revisión)
+  intrusion.py      detector de intrusos (nuevos, desconocidos, desaparecidos, cambios de IP/MAC, anomalías)
+  audit.py          auditoría de seguridad con puntuación 0-100 y riesgos clasificados
+  traffic.py        contadores de tráfico: router (UPnP) y este equipo (GetIfTable2 / /proc/net/dev)
+  routers.py        adaptadores de router con capacidades declaradas (ZTE, TP-Link, ASUS, Huawei, genérico)
+  access.py         flujo de bloqueo y desbloqueo con protecciones y verificación posterior
+  db.py             SQLite: dispositivos, escaneos, eventos, alertas, auditorías, tráfico, bloqueos…
+  … (resto de módulos de versiones anteriores: scanner, net, names, oui, classify, ports, router_check,
+     router_info, wifi_quality, monitor, speedtest, dhcp, dns_check, ipv6, upnp, security, wol, report,
+     learn, practice, i18n, cli)
+  ui/
+    theme.py        sistema de diseño: paletas clara y oscura, tipografía, hoja de estilos
+    icons.py        iconos SVG propios (trazo 1,8 px, rejilla 24)
+    common.py       componentes: Card, StatCard, Pill, SeverityPill, ScoreRing, Notice, tablas, hilos
+    traffic_monitor.py  muestreo de tráfico cada 5 s y volcado por minuto a SQLite
+    window.py       ventana principal
+    pages_*.py      páginas
+docs/ARQUITECTURA.md  este documento
+tests/            pruebas automáticas (111), incluida una prueba de humo de la interfaz sin pantalla
+packaging/        .exe, instalador de Windows y paquete de Linux
+```
+
+## Base de datos (esquema 5)
+
+Se migra sola desde cualquier versión anterior (`Store._migrate`, `EXTRA_COLUMNS`). Tablas nuevas en la 0.4.0:
+
+| Tabla | Contenido |
+| --- | --- |
+| `alerts` | fecha, categoría, gravedad, aparato, título, detalle, motivo, recomendación, clave de duplicado, revisada |
+| `audits` | fecha, puntuación y riesgos (JSON) de cada auditoría guardada |
+| `risk_status` | estado elegido por el usuario para cada riesgo (resuelto / aceptado) |
+| `traffic` | bytes recibidos/enviados y segundos medidos, por minuto, para «internet» y «equipo» |
+| `access_rules` | bloqueos registrados y su estado (pendiente, aplicado, verificado, sigue conectado, retirando) |
+| `access_log` | registro de cada operación de control de acceso |
+
+Columnas nuevas en `devices`: `tags` (etiquetas) y `trust` (propio / confianza). Tipos de evento nuevos en
+`events`: `cambio_ip`, `cambio_mac`, `config`, `auditoria`, `bloqueo`, `desbloqueo`.
+
+Duplicados: la clave de un aparato es su MAC por red; los móviles con MAC privada se fusionan por nombre de red
+(y se registra un evento `cambio_mac`). Las alertas tienen una clave de duplicado y una ventana de silencio.
+
+## Integración con routers
+
+`routers.py` define `RouterAdapter` y una subclase por marca. Cada adaptador **declara solo capacidades
+comprobadas**:
+
+| Capacidad | Cómo se obtiene | ZTE FXXXX (probado) |
+| --- | --- | --- |
+| Información (modelo) | Descripción UPnP estándar | Sí: «ZTE FXXXX V1.0» |
+| Consumo total de Internet | UPnP `WANCommonInterfaceConfig` (GetTotalBytesReceived/Sent) | Sí |
+| Estado de la conexión | ping al router | Sí |
+| Lista de clientes del router | — | No (se usa el escaneo ARP propio) |
+| Bloquear / desbloquear | — | No: no hay API documentada |
+
+**Por qué no se automatiza el bloqueo.** Ni ZTE ni las demás marcas soportadas publican una API para filtrar
+MAC desde otro programa. Los paneles web no están documentados, cambian con cada firmware y piden la contraseña de
+administrador; automatizarlos sería inventar una API que nadie garantiza (y que podría dejar el router mal
+configurado). Además, en los ZTE de operadora el filtrado MAC puede no existir en algunas versiones de firmware, y
+la propia operadora indica que no es una medida de seguridad.
+
+**Alternativa legítima implementada (`access.py`):** WifiQuién registra el bloqueo, protege este equipo y el router,
+avisa si la MAC es privada, guía paso a paso para aplicarlo en el panel (o en la app de la operadora), y
+**verifica** después con los escaneos si el aparato ha dejado de aparecer. Todo queda en `access_log` y en el
+historial. Hay listas negra y blanca para copiar al router y una guía de recuperación.
+
+Para añadir una marca con API documentada: subclase de `RouterAdapter`, implementar `capabilities()` (incluyendo
+`ACCESS`), `block`, `unblock` y `blocked`. El flujo de `access.py` ya aplica y comprueba el bloqueo en ese caso (hay
+un adaptador de prueba en `tests/test_v040.py`).
+
+Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación de fallos.
+
+## Qué es real, qué es estimación y qué no está disponible
+
+| Función | Estado |
+| --- | --- |
+| Aparatos, IP, MAC, fabricante, nombre | Real (ARP, ping, mDNS, NetBIOS, base OUI) |
+| Tipo de aparato | Deducción a partir de fabricante, nombre y puertos; se puede corregir a mano |
+| Sistema operativo de otros aparatos | No disponible: no se afirma |
+| Tipo de conexión (wifi/cable) | Real solo para este equipo; para los demás se muestra «No determinado» |
+| Primera detección, última actividad, cambios de IP/MAC | Real (base de datos) |
+| Mapa de red | Real, pero solo dibuja la relación conocida (aparato ↔ router); no inventa topología |
+| Tráfico total de Internet | Real, contadores del router por UPnP (si el router los ofrece) |
+| Tráfico de este equipo | Real, contadores de la tarjeta de red |
+| Consumo por aparato | No disponible (el router no lo ofrece de forma estándar; no se captura tráfico ajeno) |
+| Histórico de tráfico | Real, pero solo del tiempo en que WifiQuién estaba abierto (se indica el tiempo medido) |
+| Latencia | Real (ping) |
+| Velocidad | Real, prueba opcional con Cloudflare |
+| Auditoría: cifrado, Telnet, FTP, panel, UPnP, TR-069, DHCP, DNS, puertos UPnP | Real (comprobado) |
+| Auditoría: WPS, contraseña del panel, firmware, red de invitados | No verificable desde fuera: lista guiada, no resta puntos |
+| Actualizaciones de firmware disponibles | No disponible (no hay fuente oficial consultable) |
+| Bloqueo desde WifiQuién | No disponible en los routers soportados; flujo guiado y verificado |
+
+## Seguridad interna
+
+- No se guarda ninguna contraseña (ni del router ni de nada): no hace falta para ninguna función actual.
+- Entradas validadas: MAC (`access.normalize_mac`), niveles de confianza, gravedades, estados, etiquetas (longitud
+  y caracteres), motivos (longitud máxima), consultas SQL siempre con parámetros.
+- Operaciones administrativas protegidas: confirmación explícita, nunca este equipo ni el router, nada automático.
+- Errores: los fallos de red se muestran con mensajes claros, sin trazas; no hay registro en disco con datos.
+- Datos solo locales; las únicas salidas a Internet son opcionales y están listadas en Ajustes → Privacidad.
+
+## Desarrollo
+
+```powershell
+py -m pip install PySide6
+py -m wifiquien gui                       # la ventana
+py -m unittest discover -s tests -v       # 111 pruebas (la de interfaz se ejecuta sin pantalla)
+```
+
+Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en
+segundo plano), `sensitivity` (baja/normal/alta), `alert_cat:<categoría>` y `alert_notify:<categoría>`, `monitor`.

@@ -23,6 +23,8 @@ ROUTER = 74
 
 
 def _status_color(d) -> str:
+    if not getattr(d, "online", True):
+        return theme.FAINT
     if d.is_new:
         return theme.DANGER
     if d.is_camera or not d.known:
@@ -83,18 +85,18 @@ class NetworkMap(QGraphicsView):
         self.on_click = on_click
         self.setMinimumHeight(420)
 
-    def draw(self, devices, group_by_room: bool = False, network: str = "") -> None:
+    def draw(self, devices, group_by_room: bool = False, network: str = "", own_link: str = "No determinado") -> None:
         sc = self.scene()
         sc.clear()
         gateway = next((d for d in devices if d.is_gateway), None)
         others = [d for d in devices if d is not gateway]
 
         # Internet
-        inet = _Node(0, -230 if others else -150, 54, "#eef3f8", "#8fa1b3", "🌐", "Internet",
+        inet = _Node(0, -230 if others else -150, 54, theme.NEUTRAL_SOFT, theme.FAINT, "🌐", "Internet",
                      "Internet: lo que hay fuera de tu casa")
         sc.addItem(inet)
         line = QGraphicsLineItem(0, inet.y() + 27, 0, -ROUTER / 2)
-        line.setPen(QPen(QColor("#8fa1b3"), 2, Qt.DashLine))
+        line.setPen(QPen(QColor(theme.FAINT), 2, Qt.DashLine))
         sc.addItem(line)
 
         # router
@@ -142,11 +144,17 @@ class NetworkMap(QGraphicsView):
                 if first_angle is None:
                     first_angle = a
                 line = QGraphicsLineItem(0, 0, x, y)
-                line.setPen(QPen(QColor("#cfd7df"), 1.4))
+                online = getattr(d, "online", True)
+                pen = QPen(QColor(theme.LINK_LINE if online else theme.FAINT), 2.0 if d.is_self else 1.4)
+                if not online:
+                    pen.setStyle(Qt.DotLine)
+                line.setPen(pen)
                 line.setZValue(0)
                 sc.addItem(line)
                 color = _status_color(d)
                 state = "NUEVO" if d.is_new else ("conocido" if d.known else "desconocido")
+                activity = "conectado" if online else f"desconectado (visto {d.seen_ago})"
+                state += f" · {activity}\nConexión: " + (own_link if d.is_self else "no determinable desde fuera")
                 tip = (f"{d.display_name}  ({classify.label(d.device_type)})\nIP {d.ip}\nMAC {d.mac or '—'}\n"
                        f"{d.vendor or ''}\nEstado: {state}" + (f"\nHabitación: {d.room}" if d.room else ""))
                 sc.addItem(_Node(x, y, NODE, theme.SURFACE, color, classify.icon(d.device_type),

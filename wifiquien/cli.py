@@ -367,6 +367,94 @@ def cmd_comparar(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def cmd_alertas(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import alerts as A
+
+    center = A.AlertCenter(store)
+    net = _network(store)
+    if args.revisar:
+        n = center.mark_all_reviewed(net)
+        print(f"{n} alerta(s) marcadas como revisadas.")
+        return 0
+    rows = center.list(net, only_open=not args.todas, limit=args.limit)
+    if not rows:
+        print("No hay alertas sin revisar." if not args.todas else "No hay alertas.")
+        return 0
+    print(_table([[a.at.replace("T", " ")[:16], a.severity_label, A.CATEGORIES.get(a.category, a.category),
+                   a.title, "sí" if a.reviewed else "no"] for a in rows],
+                 ["Cuándo", "Gravedad", "Categoría", "Alerta", "Revisada"]))
+    return 0
+
+
+def _recent_sec_alerts(store: Store, net: str, days: int = 7):
+    from datetime import datetime, timedelta
+
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+    cleared = store.get_setting(f"alerts_cleared:{net}", "")
+    return [a for a in store.sec_alerts(net) if a.at >= cutoff and a.at > cleared]
+
+
+def cmd_auditoria(args: argparse.Namespace, store: Store) -> int:
+    """Auditoría completa por línea de comandos (solo lectura): router, DHCP, DNS y UPnP."""
+    from wifiquien import audit, dhcp, dns_check, router_info, security
+
+    local = detect()
+    net = str(local.network)
+    print("Auditando tu red (solo lectura, tarda unos segundos)...\n")
+    facts = router_check.gather(local.ip)
+    info = router_info.gather(facts.gateway, local.ip) if facts.gateway else None
+    try:
+        offers = dhcp.discover(local.ip, local.mac)
+        dh = dhcp.verdict(offers, facts.gateway)
+    except Exception as exc:  # noqa: BLE001
+        dh = ("manual", str(exc))
+    try:
+        dn = dns_check.verdict(dns_check.check(), facts.gateway)
+    except Exception as exc:  # noqa: BLE001
+        dn = [("manual", str(exc))]
+    try:
+        risky = upnp.risky(upnp.list_mappings(local.ip))
+    except Exception:  # noqa: BLE001
+        risky = []
+    res = audit.run(router_checks=router_check.run_checks(facts), wifi_auth=facts.wifi.auth,
+                    router_model=info.summary if info else None, upnp_risky=risky, dhcp=dh, dns=dn,
+                    security_alerts=_recent_sec_alerts(store, net), statuses=store.risk_statuses(net))
+    store.record_audit(net, res.score, res.as_dicts())
+    print(f"Puntuación: {res.score}/100 ({res.grade})\n")
+    for f in res.risks:
+        print(f"[{f.severity_label.upper():^11}] {f.title}: {f.detail}")
+        if f.advice:
+            print(f"              → {f.advice}")
+    for f in res.unverified:
+        print(f"[ POR MIRAR ] {f.title}: {f.advice}")
+    print(f"\n{len(res.passed)} comprobaciones correctas.")
+    return 0
+
+
+def cmd_trafico(args: argparse.Namespace, store: Store) -> int:
+    import time
+
+    from wifiquien import traffic
+
+    local = detect()
+    rc = traffic.RouterCounters(local.ip)
+    a_local, a_router = traffic.read_local(local.mac, local.interface), rc.read()
+    print(f"Midiendo durante {args.segundos} s (solo lectura: contadores del router por UPnP y de este equipo)...")
+    time.sleep(max(1, args.segundos))
+    b_local, b_router = traffic.read_local(local.mac, local.interface), rc.read()
+    for name, a, b, err in [("Toda la casa (router)", a_router, b_router, rc.error),
+                            ("Este equipo", a_local, b_local, None)]:
+        d = traffic.delta(a, b)
+        if d:
+            print(f"{name}: ↓ {traffic.human_rate(d.down_bps)}  ↑ {traffic.human_rate(d.up_bps)}")
+            store.record_traffic(str(local.network), traffic.INTERNET if "router" in name else traffic.LOCAL,
+                                 d.rx, d.tx, d.seconds)
+        else:
+            print(f"{name}: sin datos" + (f" ({err})" if err else ""))
+    print("El consumo de cada aparato no se mide: el router no lo ofrece por una vía estándar.")
+    return 0
+
+
 def cmd_gui(args: argparse.Namespace, store: Store) -> int:
     store.close()
     from wifiquien.gui import main as gui_main
@@ -434,6 +522,15 @@ def build_parser() -> argparse.ArgumentParser:
     cp = sub.add_parser("comparar", help="Quién ha llegado y quién se ha ido desde hace X horas")
     cp.add_argument("--horas", type=float, default=24)
     cp.set_defaults(func=cmd_comparar)
+    al = sub.add_parser("alertas", help="Alertas sin revisar del detector de intrusos y de seguridad")
+    al.add_argument("--todas", action="store_true", help="Incluir las ya revisadas")
+    al.add_argument("--revisar", action="store_true", help="Marcar todas como revisadas")
+    al.add_argument("--limit", type=int, default=50)
+    al.set_defaults(func=cmd_alertas)
+    sub.add_parser("auditoria", help="Auditoría de seguridad con puntuación (solo lectura)").set_defaults(func=cmd_auditoria)
+    tr = sub.add_parser("trafico", help="Velocidad actual de Internet (router) y de este equipo")
+    tr.add_argument("--segundos", type=int, default=10)
+    tr.set_defaults(func=cmd_trafico)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)
