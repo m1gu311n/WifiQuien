@@ -93,7 +93,8 @@ _AREA = {"cifrado": "Wifi", "ssid": "Wifi", "telnet": "Router", "ftp": "Router",
 def run(*, router_checks=None, wifi_auth: str | None = None, router_model: str | None = None,
         upnp_risky=None, upnp_error: str | None = None, dhcp: tuple[str, str] | None = None,
         dns: list[tuple[str, str]] | None = None, security_alerts=None, unknown_devices=None,
-        manual_done: set[str] | None = None, statuses: dict[str, str] | None = None) -> AuditResult:
+        manual_done: set[str] | None = None, statuses: dict[str, str] | None = None,
+        extra=None) -> AuditResult:
     """Calcula la auditoría a partir de los resultados que ya tiene la aplicación.
 
     Todo es opcional: lo que no se haya comprobado simplemente no aparece como riesgo.
@@ -165,6 +166,8 @@ def run(*, router_checks=None, wifi_auth: str | None = None, router_model: str |
                            f"Conectados ahora y sin marcar como conocidos: {names}. No significa que sean "
                            "intrusos: suelen ser aparatos tuyos sin nombre.",
                            "Abre cada uno, ponle nombre y márcalo como de confianza si es tuyo."))
+
+    out.extend(extra or [])     # p. ej. «Este equipo» (host_security.findings)
 
     # estado elegido por el usuario
     for f in out:

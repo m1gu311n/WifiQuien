@@ -431,6 +431,53 @@ def cmd_auditoria(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def cmd_equipo(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import host_security
+
+    rep = host_security.gather()
+    for err in rep.errors:
+        print(f"Aviso: {err}")
+    for f in host_security.findings(rep):
+        mark = "OK " if f.passed else f"[{f.severity}]"
+        print(f"{mark} {f.title}: {f.detail}")
+        if f.advice and not f.passed:
+            print(f"      Qué hacer: {f.advice}")
+    open_ports = sorted({x.port for x in rep.listeners if x.everywhere})
+    print("Puertos en escucha para toda la red: " + (", ".join(map(str, open_ports)) or "ninguno"))
+    return 0
+
+
+def cmd_calidad(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import linequality
+
+    print("Aviso: se envían 20 pings a 1.1.1.1 (Cloudflare).")
+    q = linequality.measure(count=20)
+    print(f"Pérdida: {q.loss_pct} % · media {q.avg_ms} ms · jitter {q.jitter_ms} ms")
+    print(linequality.quality_words(q)[1])
+    if args.saturacion:
+        print("Prueba de saturación: se descargan datos de relleno de speed.cloudflare.com unos 10 segundos…")
+        r = linequality.bufferbloat_test()
+        print(f"Nota {r.grade}: en reposo {r.idle_ms} ms, con la línea llena {r.loaded_ms} ms "
+              f"(+{r.increase_ms} ms). {linequality.GRADE_TEXT[r.grade]}")
+    return 0
+
+
+def cmd_pcap(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import pcap
+
+    try:
+        cap = pcap.read_file(args.archivo)
+    except (OSError, ValueError) as exc:
+        print(f"No se pudo abrir: {exc}")
+        return 1
+    st = cap.stats()
+    print(f"{st['packets']} paquetes en {st['duration']} s. Protocolos: "
+          + ", ".join(f"{p} ({n})" for p, n in st["protocols"][:8]))
+    for p in cap.packets[:args.limite]:
+        print(f"{p.number:>5} {p.time:>9.3f}s {p.src:>17} -> {p.dst:<17} {p.protocol:<8} {p.summary}")
+    return 0
+
+
 def cmd_trafico(args: argparse.Namespace, store: Store) -> int:
     import time
 
@@ -531,6 +578,15 @@ def build_parser() -> argparse.ArgumentParser:
     tr = sub.add_parser("trafico", help="Velocidad actual de Internet (router) y de este equipo")
     tr.add_argument("--segundos", type=int, default=10)
     tr.set_defaults(func=cmd_trafico)
+    sub.add_parser("equipo", help="Seguridad de este equipo: cortafuegos, puertos en escucha y carpetas "
+                                  "compartidas").set_defaults(func=cmd_equipo)
+    lq = sub.add_parser("calidad", help="Pérdida de paquetes y jitter (pings a 1.1.1.1)")
+    lq.add_argument("--saturacion", action="store_true", help="Además, prueba de saturación (bufferbloat)")
+    lq.set_defaults(func=cmd_calidad)
+    pc = sub.add_parser("pcap", help="Explica en español una captura de Wireshark (.pcap/.pcapng)")
+    pc.add_argument("archivo")
+    pc.add_argument("--limite", type=int, default=30, help="Paquetes a mostrar (por defecto 30)")
+    pc.set_defaults(func=cmd_pcap)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)

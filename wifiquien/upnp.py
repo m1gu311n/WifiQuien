@@ -13,6 +13,8 @@ import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse
 
+from wifiquien import __version__
+
 SSDP_ADDR = ("239.255.255.250", 1900)
 IGD_TARGETS = [
     "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
@@ -67,7 +69,7 @@ def parse_location(ssdp_response: str) -> str | None:
 
 
 def _fetch(url: str, timeout: float = 5) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "WifiQuien/0.4.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"WifiQuien/{__version__}"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
@@ -148,7 +150,7 @@ def _soap_call(control_url: str, service_type: str, index: int, timeout: float =
     req = urllib.request.Request(
         control_url, data=build_soap(service_type, index),
         headers={"Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": action,
-                 "User-Agent": "WifiQuien/0.4.0"},
+                 "User-Agent": f"WifiQuien/{__version__}"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:

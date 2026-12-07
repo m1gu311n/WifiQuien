@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
@@ -16,10 +16,9 @@ from PySide6.QtWidgets import (
 )
 
 from wifiquien import (
-    APP_NAME, __version__, access, alerts, audit, classify, i18n, intrusion, ipv6, learn, monitor, oui, report,
-    router_check, routers, security, upnp, wifi_quality,
+    APP_NAME, __version__, access, alerts, audit, classify, host_security, i18n, intrusion, ipv6, lab, learn, monitor,
+    mqtt, oui, privacy, public_ip, report, router_check, routers, secret, security, upnp, wifi_quality,
 )
-from wifiquien.cli import NOTICE
 from wifiquien.db import Store, StoredDevice
 from wifiquien.i18n import t
 from wifiquien.net import LocalNetwork, detect
@@ -34,6 +33,7 @@ from wifiquien.ui.pages_home import HomePage
 from wifiquien.ui.pages_traffic import TrafficPage
 from wifiquien.ui.traffic_monitor import TrafficMonitor
 from wifiquien.ui.pages_learn import LearnPage
+from wifiquien.ui.pages_extra import CommandPalette, PeoplePage, ReservationsDialog, Wizard
 from wifiquien.ui.pages_net import DevicesPage, HistoryPage, MapPage, PresencePage
 from wifiquien.ui.pages_sec import RouterPage, SecurityPage
 from wifiquien.ui.pages_settings import SettingsPage
@@ -48,6 +48,7 @@ NAV = [
     ("map", "map", "Mapa de red"),
     ("history", "history", "Historial"),
     ("presence", "presence", "Presencia"),
+    ("people", "people", "Personas"),
     ("section", "MONITORIZACIÓN"),
     ("wifi", "wifi", "Calidad del wifi"),
     ("connection", "speed", "Velocidad y cortes"),
@@ -105,6 +106,10 @@ class MainWindow(QMainWindow):
         self.alerts = alerts.AlertCenter(self.store)
         self.audit_result: audit.AuditResult | None = None
         self.wan_counters_ok = False
+        self.host_report: host_security.HostReport | None = None
+        self.lab_mode = False
+        self.mqtt_session_password: str | None = None
+        self._public_ip_busy = False
         self._load_router_cache()
         theme.apply(QApplication.instance(), self.store.get_setting("theme", "claro"))
 
@@ -124,6 +129,7 @@ class MainWindow(QMainWindow):
         self._setup_tray()
         self.apply_alert_settings()
         self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
+        QShortcut(QKeySequence("Ctrl+K"), self, self.open_palette)
         self.refresh_all()
 
     def _build_ui(self, current: str = "home") -> None:
@@ -147,7 +153,8 @@ class MainWindow(QMainWindow):
         security_page = SecurityPage(self)
         self.pages = {
             "home": HomePage(self), "devices": DevicesPage(self), "map": MapPage(self),
-            "history": HistoryPage(self), "presence": PresencePage(self), "wifi": WifiPage(self),
+            "history": HistoryPage(self), "presence": PresencePage(self), "people": PeoplePage(self),
+            "wifi": WifiPage(self),
             "connection": ConnectionPage(self), "traffic": TrafficPage(self),
             "intrusion": IntrusionPage(self), "security": security_page, "audit": AuditPage(self, security_page),
             "alerts": AlertsPage(self), "access": AccessPage(self), "router": RouterPage(self),
@@ -252,6 +259,14 @@ class MainWindow(QMainWindow):
         self.top_sub = label("", "small")
         texts.addWidget(self.top_sub)
         lay.addLayout(texts, 1)
+        self.lab_banner = label("🧪 " + t("MODO LABORATORIO: red simulada"), "pill")
+        self.lab_banner.setStyleSheet(f"background:{theme.WARN_SOFT}; color:{theme.WARN}; padding:4px 10px; "
+                                      "border-radius:10px; font-weight:600;")
+        self.lab_banner.setVisible(self.lab_mode)
+        lay.addWidget(self.lab_banner)
+        b_search = button("", None, self.open_palette, t("Buscar (Ctrl+K)"))
+        b_search.setIcon(icons.icon("search", theme.MUTED, 16))
+        lay.addWidget(b_search)
         self.top_progress = QProgressBar()
         self.top_progress.setTextVisible(False)
         self.top_progress.setFixedWidth(180)
@@ -346,9 +361,8 @@ class MainWindow(QMainWindow):
             self.tray.show()
         else:
             self.show()
-            if not self.store.get_setting("notice_shown"):
-                QMessageBox.information(self, APP_NAME, NOTICE)
-                self.store.set_setting("notice_shown", "1")
+            if not self.store.get_setting("notice_shown") and not self.store.get_setting("wizard_done"):
+                self.run_wizard()
         self.start_scan(background=self._start_minimized)
         run_in_thread(self, wifi_quality.status, on_done=self.on_wifi_status, on_fail=lambda _m: None)
 
@@ -382,7 +396,14 @@ class MainWindow(QMainWindow):
         self.top_progress.show()
         self.top_title.setText(t("Escaneando tu red…"))
         self.refresh_home()
-        run_in_thread(self, _scan_job, on_done=lambda res: self.on_scanned(res, background),
+        job = _scan_job
+        if self.lab_mode:
+            step = int(self.store.get_setting("lab_step", "0"))
+            self.store.set_setting("lab_step", str(step + 1))
+
+            def job(progress=None, step=step):
+                return lab.scan_step(step, progress)
+        run_in_thread(self, job, on_done=lambda res: self.on_scanned(res, background),
                       on_fail=self.on_scan_failed, on_progress=self._on_progress)
 
     def _on_progress(self, done: int, total: int) -> None:
@@ -427,7 +448,12 @@ class MainWindow(QMainWindow):
                 dedup=f"access:{mac}:{status}")
             if a:
                 raised.append(a)
-        self.traffic.start()
+        raised += intrusion.critical_missing(self.store, self.alerts, network, self.devices)
+        raised += intrusion.record_ip_conflicts(self.store, self.alerts, network, found)
+        if not self.lab_mode:
+            self.traffic.start()
+            self.check_public_ip()
+        self.publish_mqtt([d for d in self.devices if d.is_new])
         self.refresh_all()
         self._notify_alerts(raised, background)
         if before and self.store.get_setting("presence_alerts", "0") == "1":
@@ -493,8 +519,7 @@ class MainWindow(QMainWindow):
         self._nav_items["devices"].setText(f"  {t('Dispositivos')}" + (f"   ● {new}" if new else ""))
         open_alerts = self.alerts.open_count(str(self.local.network)) if self.local else 0
         self._nav_items["alerts"].setText(f"  {t('Alertas')}" + (f"   ● {open_alerts}" if open_alerts else ""))
-        if self.tray:
-            self.tray.setToolTip(f"{APP_NAME}: {len(self.devices)} {t('dispositivos')}")
+        self._update_tray()
 
     def refresh_home(self) -> None:
         self._refresh_topbar()
@@ -559,7 +584,9 @@ class MainWindow(QMainWindow):
             self.refresh_home()
 
     def _monitor_tick(self, done=None) -> None:
-        if self._mon_busy:
+        if self._mon_busy or self.lab_mode:
+            if done:
+                done()
             return
         self._mon_busy = True
 
@@ -583,7 +610,8 @@ class MainWindow(QMainWindow):
         self.conn_state = state
         if self.local:
             net = str(self.local.network)
-            self.store.record_latency(net, state.router_ms, state.internet_ms)
+            self.store.record_latency(net, state.router_ms, state.internet_ms,
+                                      loss_pct=state.loss_pct, jitter_ms=state.jitter_ms)
             notice = self.store.record_connectivity(net, state.status)
             if notice:
                 self.notify(APP_NAME, notice, warning=state.status != monitor.OK)
@@ -670,7 +698,8 @@ class MainWindow(QMainWindow):
             router_model=self.router_info.summary if self.router_info else None,
             upnp_risky=self.risky_upnp(), upnp_error=self.upnp_error, dhcp=self.dhcp_result, dns=self.dns_items,
             security_alerts=self.recent_security_alerts(), unknown_devices=unknown,
-            manual_done=self.router_done_ids(), statuses=self.store.risk_statuses(net))
+            manual_done=self.router_done_ids(), statuses=self.store.risk_statuses(net),
+            extra=host_security.findings(self.host_report) if self.host_report else None)
         self.audit_result = res
         if save:
             self.store.record_audit(net, res.score, res.as_dicts())
@@ -755,9 +784,12 @@ class MainWindow(QMainWindow):
         good_i = [s.internet_ms for s in lat if s.internet_ms is not None]
         latency = (round(sum(good_r) / len(good_r), 1) if good_r else None,
                    round(sum(good_i) / len(good_i), 1) if good_i else None, len(lat))
+        private = self.store.get_setting("report_private", "0") == "1"
+        devices = privacy.anonymize_devices(self.devices) if private else self.devices
+        wifi = privacy.anonymize_wifi(self.wifi_status) if private else self.wifi_status
         return report.build(
-            net, self.devices, checks=self.router_checks,
-            wifi=self.wifi_status, wifi_tips=wifi_quality.advice(self.wifi_status) if self.wifi_status else None,
+            net, devices, checks=self.router_checks, private=private,
+            wifi=wifi, wifi_tips=wifi_quality.advice(self.wifi_status) if self.wifi_status else None,
             security=self.recent_security_alerts(30), outages=self.store.outages(net), speed=self.last_speed,
             router=self.router_info, dns=self.dns_items, dhcp=self.dhcp_result, latency=latency,
             ipv6=self.ipv6_info, upnp=self.upnp_mappings,
@@ -793,3 +825,189 @@ class MainWindow(QMainWindow):
         QApplication.restoreOverrideCursor()
         QMessageBox.information(self, APP_NAME, f"{t('Base de fabricantes lista')} ({n}). {t('Vuelvo a escanear.')}")
         self.start_scan()
+
+    # ------------------------------------------------------------ 0.5.0
+    def run_wizard(self) -> None:
+        wiz = Wizard(self)
+        if wiz.exec():
+            i18n.set_language(self.store.get_setting("language", "es"))
+            if wiz.result_monitor:
+                self.set_monitoring(True)
+            self.apply_alert_settings()
+            self.rebuild_ui(self.store.get_setting("theme", "claro"))
+        else:
+            self.store.set_setting("notice_shown", "1")
+
+    def open_palette(self) -> None:
+        CommandPalette(self).exec()
+
+    def open_reservations(self) -> None:
+        if not self.local:
+            QMessageBox.information(self, APP_NAME, t("Haz un escaneo primero."))
+            return
+        ReservationsDialog(self).exec()
+
+    def _update_tray(self) -> None:
+        """Mini panel de la bandeja: resumen al pasar el ratón y estado en el menú."""
+        if not self.tray:
+            return
+        net = str(self.local.network) if self.local else None
+        unknown = sum(1 for d in self.devices if not d.known and not d.trusted)
+        open_alerts = self.alerts.open_count(net) if net else 0
+        c = self.conn_state
+        inet = "—" if c is None else (f"{c.internet_ms:.0f} ms" if c.internet_ok and c.internet_ms else
+                                      t("sin Internet"))
+        lines = [f"{APP_NAME}" + (" (lab)" if self.lab_mode else ""),
+                 f"{len(self.devices)} {t('aparatos')} · {unknown} {t('sin identificar')}",
+                 f"Internet: {inet} · {open_alerts} {t('alertas')}"]
+        self.tray.setToolTip("\n".join(lines)[:120])
+        menu = self._tray_menu
+        for act in getattr(self, "_tray_status", []):
+            menu.removeAction(act)
+        self._tray_status = []
+        first = menu.actions()[0] if menu.actions() else None
+        for text in lines[1:] + [None]:
+            act = QAction(text, menu) if text else QAction(menu)
+            if text is None:
+                act.setSeparator(True)
+            else:
+                act.setEnabled(False)
+            menu.insertAction(first, act)
+            self._tray_status.append(act)
+
+    # --- modo laboratorio
+    def require_real(self) -> bool:
+        if self.lab_mode:
+            QMessageBox.information(self, APP_NAME, t("No disponible en modo laboratorio: esta función mide la red "
+                                                      "real. Vuelve a tu red real en Aprender → Modo laboratorio."))
+            return False
+        return True
+
+    def _reset_state(self) -> None:
+        self.local = None
+        self.devices = []
+        self.audit_result = None
+        self.host_report = None
+        self.conn_state = None
+        self.last_speed = None
+        self.router_facts = self.router_checks = self.router_info = None
+        self.dhcp_result = None
+        self.dns_items = None
+        self.upnp_mappings = None
+        self.ipv6_info = None
+        self.alerts = alerts.AlertCenter(self.store)
+
+    def enter_lab(self) -> None:
+        if self.lab_mode or self.scanning:
+            return
+        prefs = {k: self.store.get_setting(k) for k in ("theme", "language")}
+        self.scan_timer.stop()
+        self.monitor_timer.stop()
+        self.traffic.stop()
+        self.store.close()
+        self.store = Store(lab.lab_db_path())
+        for k, v in prefs.items():
+            if v:
+                self.store.set_setting(k, v)
+        self.store.set_setting("notice_shown", "1")
+        self.lab_mode = True
+        self._real_wifi = self.wifi_status
+        self.wifi_status = None
+        self._reset_state()
+        self.rebuild_ui()
+        self.go("devices")
+        self.start_scan()
+
+    def exit_lab(self) -> None:
+        if not self.lab_mode or self.scanning:
+            return
+        self.store.close()
+        self.store = Store()
+        self.lab_mode = False
+        self._reset_state()
+        self.wifi_status = getattr(self, "_real_wifi", None)
+        self._load_router_cache()
+        self.apply_alert_settings()
+        self.set_monitoring(self.store.get_setting("monitor", "0") == "1", initial=True)
+        self.rebuild_ui()
+        self.start_scan()
+
+    def reset_lab(self) -> None:
+        if not self.lab_mode or self.scanning:
+            return
+        prefs = {k: self.store.get_setting(k) for k in ("theme", "language")}
+        self.store.close()
+        try:
+            Path(lab.lab_db_path()).unlink()
+        except OSError:
+            pass
+        self.store = Store(lab.lab_db_path())
+        for k, v in prefs.items():
+            if v:
+                self.store.set_setting(k, v)
+        self._reset_state()
+        self.rebuild_ui()
+        self.start_scan()
+
+    # --- IP pública (opcional)
+    def check_public_ip(self, force: bool = False) -> None:
+        if self.lab_mode or self._public_ip_busy:
+            return
+        if not force and self.store.get_setting("public_ip_check", "0") != "1":
+            return
+        last = self.store.get_setting("public_ip_checked")
+        if not force and last and last > self.store_iso_days_ago(public_ip.MIN_MINUTES / 1440):
+            return
+        self._public_ip_busy = True
+        run_in_thread(self, public_ip.fetch, on_done=self._public_ip_done,
+                      on_fail=lambda _m: setattr(self, "_public_ip_busy", False))
+
+    def _public_ip_done(self, ip: str | None) -> None:
+        self._public_ip_busy = False
+        s = self.store
+        s.set_setting("public_ip_checked", self.now_iso())
+        prev = s.get_setting("public_ip")
+        if ip and ip != prev:
+            s.set_setting("public_ip", ip)
+            s.set_setting("public_ip_since", self.now_iso())
+            if public_ip.changed(prev, ip) and self.local:
+                net = str(self.local.network)
+                s.add_event(net, "config", f"IP pública: {prev} → {ip}")
+                a = self.alerts.raise_alert(
+                    net, alerts.CAT_CONNECTION, alerts.LOW, t("Tu IP pública ha cambiado"),
+                    detail=f"{prev} → {ip}", reason=t("La operadora asigna IP dinámicas y a veces las cambia."),
+                    advice=t("Si entras a casa desde fuera (DNS dinámico, VPN, puertos abiertos), actualiza la "
+                             "dirección. Si no, no hace falta hacer nada."), dedup=f"publicip:{ip}")
+                if a:
+                    self._notify_alerts([a])
+        page = self.pages.get("connection")
+        if page is not None:
+            page.public_ip.refresh()
+
+    # --- Home Assistant / MQTT
+    def mqtt_settings(self, typed_password: str = "") -> mqtt.Settings:
+        s = self.store
+        password = typed_password or self.mqtt_session_password or ""
+        token = s.get_setting("mqtt_password")
+        if not password and token and secret.available():
+            try:
+                password = secret.unprotect(token)
+            except OSError:
+                password = ""
+        return mqtt.Settings(host=s.get_setting("mqtt_host", "") or "", port=int(s.get_setting("mqtt_port", "1883")),
+                             username=s.get_setting("mqtt_user", "") or "", password=password,
+                             tls=s.get_setting("mqtt_tls", "0") == "1",
+                             discovery=s.get_setting("mqtt_discovery", "1") == "1")
+
+    def publish_mqtt(self, new_devices) -> None:
+        if self.lab_mode or self.store.get_setting("mqtt_enabled", "0") != "1" or not self.local:
+            return
+        settings = self.mqtt_settings()
+        if not settings.host:
+            return
+        net = str(self.local.network)
+        people_on = self.store.get_setting("people_presence", "0") == "1"
+        msgs = mqtt.messages(net, len(self.devices), new_devices, self.store.people(net) if people_on else [],
+                             discovery=settings.discovery, people_enabled=people_on)
+        run_in_thread(self, mqtt.publish_all, settings, msgs, on_done=lambda _n: None,
+                      on_fail=lambda m: self.store.add_event(net, "config", f"MQTT: no se pudo publicar ({m})"))

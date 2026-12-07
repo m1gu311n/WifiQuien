@@ -24,6 +24,8 @@ class Neighbor:
     channel: int | None
     band: str | None
     signal: int | None  # 0-100
+    bssid: str | None = None
+    auth: str | None = None   # tipo de seguridad (WPA2-Personal, Abierta…)
 
 
 @dataclass
@@ -36,6 +38,7 @@ class WifiStatus:
     signal: int | None = None       # 0-100
     radio: str | None = None
     rx_mbps: int | None = None
+    auth: str | None = None
     neighbors: list[Neighbor] = field(default_factory=list)
 
     @property
@@ -89,8 +92,10 @@ def parse_netsh_interfaces(text: str) -> WifiStatus:
         if key == "ssid":
             st.ssid = _val(line)
             st.connected = True
-        elif key == "bssid":
+        elif key in ("bssid", "bssid de ap", "ap bssid"):
             st.bssid = _val(line).upper()
+        elif key.startswith(("autenticaci", "authentication")):
+            st.auth = _val(line)
         elif key.startswith(("banda", "band")):
             st.band = _val(line)
         elif key.startswith(("canal", "channel")):
@@ -110,20 +115,29 @@ def parse_netsh_networks(text: str) -> list[Neighbor]:
     """Lee `netsh wlan show networks mode=bssid`."""
     neighbors: list[Neighbor] = []
     ssid: str | None = None
+    auth: str | None = None
     cur: Neighbor | None = None
     for line in text.splitlines():
         stripped = line.strip()
         m = re.match(r"SSID\s+\d+\s*:\s*(.*)", stripped)
         if m:
             ssid = m.group(1).strip()
+            auth = None
+            cur = None
             continue
-        if re.match(r"BSSID\s+\d+\s*:", stripped):
-            cur = Neighbor(ssid=ssid or "(oculta)", channel=None, band=None, signal=None)
+        m = re.match(r"BSSID\s+\d+\s*:\s*(.*)", stripped)
+        if m:
+            cur = Neighbor(ssid=ssid or "(oculta)", channel=None, band=None, signal=None,
+                           bssid=m.group(1).strip().upper() or None, auth=auth)
             neighbors.append(cur)
             continue
-        if cur is None or ":" not in stripped:
+        if ":" not in stripped:
             continue
         key = stripped.split(":", 1)[0].strip().lower()
+        if cur is None:
+            if key.startswith(("autenticaci", "authentication")):
+                auth = _val(stripped)
+            continue
         if key.startswith(("señal", "senal", "signal")):
             cur.signal = _int(_val(stripped))
         elif key.startswith(("canal", "channel")):
@@ -134,18 +148,25 @@ def parse_netsh_networks(text: str) -> list[Neighbor]:
     return neighbors
 
 
+def _split_nmcli(line: str) -> list[str]:
+    """nmcli -t separa con «:» y escapa los «:» de dentro (las BSSID) con una barra invertida."""
+    marker = chr(0)
+    return [p.replace(marker, ":") for p in line.replace("\\:", marker).split(":")]
+
+
 def parse_nmcli(text: str) -> list[Neighbor]:
-    """Lee `nmcli -t -f ACTIVE,SSID,CHAN,SIGNAL dev wifi` (Linux)."""
+    """Lee `nmcli -t -f ACTIVE,SSID,CHAN,SIGNAL[,FREQ,BSSID,SECURITY] dev wifi` (Linux)."""
     neighbors: list[Neighbor] = []
-    active: WifiStatus | None = None
     for line in text.splitlines():
-        parts = line.split(":")
+        parts = _split_nmcli(line)
         if len(parts) < 4:
             continue
-        is_active, ssid, chan, signal = parts[0], parts[1], parts[2], parts[3]
+        ssid, chan, signal = parts[1], parts[2], parts[3]
         ch = _int(chan)
+        bssid = parts[5].upper() if len(parts) > 5 and parts[5] else None
+        auth = (parts[6] or "Abierta") if len(parts) > 6 else None
         neighbors.append(Neighbor(ssid=ssid or "(oculta)", channel=ch,
-                                  band=band_from_channel(ch), signal=_int(signal)))
+                                  band=band_from_channel(ch), signal=_int(signal), bssid=bssid, auth=auth))
     return neighbors
 
 
@@ -156,18 +177,21 @@ def status() -> WifiStatus:
             st.neighbors = parse_netsh_networks(run(["netsh", "wlan", "show", "networks", "mode=bssid"]))
         return st
     # Linux
-    out = run(["nmcli", "-t", "-f", "ACTIVE,SSID,CHAN,SIGNAL,FREQ", "dev", "wifi"])
+    out = run(["nmcli", "-t", "-f", "ACTIVE,SSID,CHAN,SIGNAL,FREQ,BSSID,SECURITY", "dev", "wifi"])
     neighbors = parse_nmcli(out)
     st = WifiStatus()
     for line in out.splitlines():
-        parts = line.split(":")
-        if parts and parts[0] == "yes" and len(parts) >= 4:
+        parts = _split_nmcli(line)
+        if parts and parts[0] in ("yes", "sí") and len(parts) >= 4:
             st.connected = True
             st.ssid = parts[1]
             st.channel = _int(parts[2])
             st.signal = _int(parts[3])
             st.band = band_from_channel(st.channel)
-    st.neighbors = [n for n in neighbors if n.ssid != st.ssid]
+            st.bssid = parts[5].upper() if len(parts) > 5 and parts[5] else None
+            st.auth = (parts[6] or "Abierta") if len(parts) > 6 else None
+    # se guardan todos los puntos de acceso (también los de tu red: sirven para mesh y redes gemelas)
+    st.neighbors = [n for n in neighbors if not (n.bssid and n.bssid == st.bssid)]
     return st
 
 

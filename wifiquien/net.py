@@ -18,6 +18,7 @@ from pathlib import Path
 MIN_PREFIX = 22
 
 IS_WINDOWS = sys.platform.startswith("win")
+IS_MAC = sys.platform == "darwin"    # soporte experimental: sin probar en un Mac real
 NO_WINDOW = 0x08000000 if IS_WINDOWS else 0  # CREATE_NO_WINDOW: sin consolas que parpadeen
 
 
@@ -122,8 +123,36 @@ def _linux_interfaces() -> list[Interface]:
     return result
 
 
+def parse_ifconfig(text: str) -> list[Interface]:
+    """`ifconfig` de macOS/BSD: bloques por interfaz con «ether» e «inet … netmask 0xffffff00»."""
+    result = []
+    name = mac = None
+    for line in text.splitlines():
+        m = re.match(r"^(\S+?):\s+flags=", line)
+        if m:
+            name, mac = m.group(1), None
+            continue
+        m = re.search(r"\bether\s+([0-9a-fA-F:]{11,17})", line)
+        if m:
+            mac = normalize_mac(":".join(p.zfill(2) for p in m.group(1).split(":")))
+            continue
+        m = re.search(r"\binet\s+([\d.]+)\s+netmask\s+(0x[0-9a-fA-F]+|[\d.]+)", line)
+        if m and name:
+            mask = m.group(2)
+            bits = bin(int(mask, 16)).count("1") if mask.startswith("0x") else \
+                ipaddress.IPv4Network(f"0.0.0.0/{mask}").prefixlen
+            result.append(Interface(m.group(1), bits, mac, name))
+    return result
+
+
+def _mac_interfaces() -> list[Interface]:
+    return parse_ifconfig(run(["ifconfig"]))
+
+
 def interfaces() -> list[Interface]:
-    return _windows_interfaces() if IS_WINDOWS else _linux_interfaces()
+    if IS_WINDOWS:
+        return _windows_interfaces()
+    return _mac_interfaces() if IS_MAC else _linux_interfaces()
 
 
 def detect() -> LocalNetwork:

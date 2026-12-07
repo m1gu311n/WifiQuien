@@ -1,4 +1,4 @@
-# WifiQuién 0.4.0 (beta)
+# WifiQuién 0.5.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -8,14 +8,21 @@ nuevo, mide la calidad del wifi y de la conexión, vigila los cortes, detecta su
 del router, DHCP falsos y DNS secuestrados, revisa la seguridad del router y te enseña cómo
 funciona tu red. Desde la 0.4.0 es además un centro de seguridad de la red de casa: detector de
 intrusos, centro de alertas, auditoría con puntuación, monitor de tráfico real y control de acceso
-guiado y verificado. Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
+guiado y verificado. La 0.5.0 añade calidad de la línea (pérdida, jitter, saturación), expediente para reclamar
+a la operadora, detector de redes gemelas, QR para invitados, personas, seguridad de este equipo, modo laboratorio,
+lector de capturas de Wireshark, modo profesor, integración con Home Assistant y cuatro idiomas más.
+Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
 > siempre a petición tuya:
 > - la descarga de la base de fabricantes del IEEE (cuando la pides);
 > - la vigilancia de la conexión, si la activas: un *ping* a `1.1.1.1` (Cloudflare) cada minuto;
 > - la prueba de velocidad, cuando pulsas «Medir»: descarga y sube datos de prueba a `speed.cloudflare.com`;
-> - la comprobación de DNS: resuelve unos pocos nombres conocidos con el DNS que ya usa tu equipo.
+> - la comprobación de DNS: resuelve unos pocos nombres conocidos con el DNS que ya usa tu equipo;
+> - la prueba de saturación (al pulsarla): datos de relleno de `speed.cloudflare.com` mientras hace ping a `1.1.1.1`;
+> - el comparador de DNS (al pulsarlo): pregunta por 5 webs conocidas a Cloudflare, Google y Quad9;
+> - la vigilancia de la IP pública, si la activas: `https://1.1.1.1/cdn-cgi/trace` como mucho cada 30 minutos;
+> - MQTT, si lo configuras: solo a tu bróker (normalmente en tu propia red).
 >
 > Cada una lo explica en pantalla antes de usarse. Nada más sale de tu ordenador.
 
@@ -102,7 +109,53 @@ banda en tiempo real, alertas y actividad recientes y recomendaciones ordenadas.
 5, 15, 30 o 60 minutos y avisa de aparatos nuevos, alertas de seguridad y (si lo activas)
 de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windows.
 
-**Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes.
+**Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
+catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.5.0
+
+**Conexión**
+- **Pérdida de paquetes y jitter** en cada comprobación de la vigilancia (4 pings), con su historial.
+- **Prueba de saturación (bufferbloat)** con nota de A+ a F: cuánto sube la latencia cuando la línea está llena.
+- **Comparador de DNS** (opcional): tu DNS frente a Cloudflare, Google y Quad9, con cliente DNS propio.
+- **IP pública** (opcional): avisa si la operadora la cambia (útil con DNS dinámico, VPN o puertos abiertos).
+- **Expediente para la operadora:** velocidad contratada frente a la medida, test por debajo del 50 % y del 80 %,
+  cortes, latencia y pérdidas, con cómo se midió y cómo reclamar. En PDF o HTML.
+
+**Wifi**
+- **Detector de redes gemelas:** tu nombre de wifi abierto, con otra seguridad o desde un punto de acceso nuevo.
+- **Puntos de acceso (mesh/repetidores):** a cuál estás conectado y si hay otro de tu red con mucha mejor señal.
+- **¿Es segura mi contraseña?** Se evalúa en memoria: no se guarda ni se envía.
+- **Código QR para invitados** (generador QR propio, sin bibliotecas), en imagen o tarjeta para imprimir.
+
+**Aparatos**
+- **Personas:** agrupa los aparatos por su dueño; la presencia por persona está desactivada por defecto y avisa
+  de que es información personal.
+- **Imprescindibles:** marca la cámara, la alarma o el NAS y te avisa si dejan de responder dos escaneos seguidos.
+- **Posibles conflictos de IP** (deducidos de los escaneos y marcados como «posible»).
+- **Reservar IP:** lista de aparatos a los que conviene fijar la IP y pasos para hacerlo en tu router.
+
+**Seguridad de este equipo** (en la auditoría): cortafuegos, programas que aceptan conexiones desde la red y
+carpetas compartidas; además, qué aparatos de la red comparten carpetas (SMB). Entra en la nota de seguridad.
+
+**Facilidad de uso:** asistente de bienvenida en 3 pasos (idioma y tema, privacidad, primer escaneo), búsqueda
+global con **Ctrl+K** (aparatos, páginas y acciones), resumen en el icono de la bandeja y su menú.
+
+**Clase (SMR/ASIR)**
+- **Modo laboratorio:** una red de casa inventada con un guion (aparece un intruso, cambia una IP, se va la
+  cámara…). No escanea nada real y usa una base de datos aparte.
+- **Analizar captura:** abre un `.pcap`/`.pcapng` de Wireshark y explica cada paquete en español (Ethernet, ARP,
+  IPv4/IPv6, ICMP, TCP, UDP, DNS, DHCP, SSDP, HTTP…). No captura tráfico: solo lee el archivo.
+- **Modo profesor:** el alumnado exporta su práctica guiada a `.json`; el profesor las importa todas, ve las notas
+  y las preguntas que más fallan, y exporta a CSV.
+
+**Integraciones y distribución**
+- **Home Assistant / MQTT** (opcional): aparatos nuevos, número de aparatos y presencia por persona, con
+  descubrimiento automático. Cliente MQTT propio; la contraseña se guarda cifrada con DPAPI (Windows).
+- **Modo privacidad en los informes:** oculta nombres, MAC completas y el nombre del wifi.
+- **GitHub Actions:** pruebas en Windows y Linux en cada cambio; al publicar una versión se construyen el .exe,
+  el instalador y el paquete de Linux. **Firma gratuita con SignPath** preparada (hay que darse de alta; ver
+  [docs/DISTRIBUCION.md](docs/DISTRIBUCION.md)). Plantilla para **winget** y app de **macOS experimental**.
 
 ## Probarlo (Windows o Linux, Python 3.10+)
 
@@ -129,7 +182,7 @@ Sale `dist\WifiQuien.exe` (un solo archivo, con la base de fabricantes dentro).
 powershell -ExecutionPolicy Bypass -File packaging\build_installer.ps1
 ```
 
-Sale `dist\WifiQuien-0.4.0-instalador.exe` (instalación por usuario, sin administrador,
+Sale `dist\WifiQuien-0.5.0-instalador.exe` (instalación por usuario, sin administrador,
 en español o inglés; al desinstalar quita también el arranque con Windows).
 
 **Linux:** en una máquina Linux con Python 3 y PySide6:
@@ -142,7 +195,9 @@ Sale un `.tar.gz` con el programa, el icono, la entrada de menú y `install.sh`
 (instala en `~/.local`, sin sudo; `./install.sh --uninstall` para quitarlo).
 
 Los ejecutables no están firmados: SmartScreen avisará, y los equipos con *Control inteligente
-de aplicaciones* los bloquean. Para la beta, ver [BETA.md](BETA.md).
+de aplicaciones* los bloquean. Para la beta, ver [BETA.md](BETA.md). La firma gratuita para proyectos de código
+abierto (SignPath Foundation) ya está preparada en `.github/workflows/release.yml`: ver
+[docs/DISTRIBUCION.md](docs/DISTRIBUCION.md).
 
 ## Comandos
 
@@ -171,6 +226,9 @@ de aplicaciones* los bloquean. Para la beta, ver [BETA.md](BETA.md).
 | `alertas` | Alertas sin revisar (`--todas`, `--revisar` para marcarlas como revisadas) |
 | `auditoria` | Auditoría de seguridad con puntuación (solo lectura) |
 | `trafico [--segundos N]` | Velocidad actual de Internet (router) y de este equipo |
+| `calidad [--saturacion]` | Pérdida de paquetes y jitter (y prueba de saturación) |
+| `equipo` | Seguridad de este equipo: cortafuegos, puertos en escucha y carpetas compartidas |
+| `pcap <archivo> [--limite N]` | Explica en español una captura de Wireshark |
 | `gui` | Abre la ventana (`--minimized` para arrancar en la bandeja) |
 
 ## Cómo funciona «nuevo»
@@ -217,6 +275,21 @@ wifiquien/
   traffic.py       contadores de tráfico (router por UPnP y este equipo)
   routers.py       adaptadores de router con capacidades declaradas
   access.py        control de acceso: bloqueo guiado y verificado
+  linequality.py   pérdida, jitter y prueba de saturación (0.5.0)
+  dns_bench.py     comparador de DNS con cliente propio (0.5.0)
+  public_ip.py     IP pública opcional (0.5.0)
+  isp_report.py    expediente para la operadora (0.5.0)
+  privacy.py       modo privacidad de los informes (0.5.0)
+  wifi_safety.py   redes gemelas, mesh, contraseña y QR de invitados (0.5.0)
+  qr.py            generador de códigos QR sin dependencias (0.5.0)
+  reservations.py  ayuda para reservar IP en el router (0.5.0)
+  host_security.py seguridad de este equipo y carpetas compartidas de la red (0.5.0)
+  lab.py           modo laboratorio con red simulada (0.5.0)
+  pcap.py          lector de capturas .pcap/.pcapng explicado (0.5.0)
+  teacher.py       modo profesor (0.5.0)
+  mqtt.py          Home Assistant / MQTT (0.5.0)
+  secret.py        secretos cifrados con DPAPI (0.5.0)
+  i18n_extra.py    catalán, gallego, euskera y portugués (0.5.0)
   startup.py       abrir al iniciar Windows
   paths.py         carpeta de datos del usuario
   cli.py           línea de comandos
@@ -234,7 +307,11 @@ wifiquien/
 packaging/         .exe, instalador de Windows, paquete de Linux e icono
 ```
 
-Datos locales: `%LOCALAPPDATA%\WifiQuien\` en Windows y `~/.local/share/wifiquien/` en Linux.
+Datos locales: `%LOCALAPPDATA%\WifiQuien\` en Windows y `~/.local/share/wifiquien/` en Linux. El modo
+laboratorio usa `laboratorio.db` en la misma carpeta.
+
+macOS: soporte **experimental y sin probar en un Mac real** (detección de red, ping, ARP, puerta de enlace y
+cortafuegos). La calidad del wifi no está disponible en macOS.
 
 ## Licencia
 

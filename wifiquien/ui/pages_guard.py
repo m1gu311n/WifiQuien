@@ -463,6 +463,10 @@ class AuditPage(Page):
         security_page.header.hide()
         security_page.lay.setContentsMargins(0, 10, 0, 10)
         self.tabs.addTab(security_page, t("Comprobaciones de red"))
+        from wifiquien.ui.pages_extra import HostTab
+
+        self.host_tab = HostTab(main)
+        self.tabs.addTab(self.host_tab, t("Este equipo"))
 
         top = Card(margins=18)
         row = QHBoxLayout()
@@ -509,6 +513,8 @@ class AuditPage(Page):
         m = self.main
         if not m.local:
             QMessageBox.information(self, APP_NAME, t("Haz un escaneo primero."))
+            return
+        if not m.require_real():
             return
         self.b_full.setEnabled(False)
         self.b_full.setText(t("Auditando…"))
@@ -573,6 +579,7 @@ class AuditPage(Page):
 
     def refresh(self) -> None:
         m = self.main
+        self.host_tab.refresh()
         res = m.audit_result
         if res is None and m.local:
             saved = m.store.audits(_net(m), 1)

@@ -78,7 +78,49 @@ class TestGuiSmoke(unittest.TestCase):
         i18n.set_language("en")
         win.retranslate()
         self.assertEqual(win._nav_items["home"].text().strip(), "Dashboard")
+        i18n.set_language("gl")
+        win.retranslate()
+        self.assertEqual(win._nav_items["settings"].text().strip(), "Axustes")
         i18n.set_language("es")
+        win.retranslate()
+
+        # 0.5.0: personas, búsqueda, reservas, este equipo, laboratorio, asistente
+        from wifiquien import host_security
+        from wifiquien.ui.pages_extra import CommandPalette, ReservationsDialog, Wizard
+
+        win.store.set_owner(str(local.network), stranger.mac, "Visita")
+        win.store.set_setting("people_presence", "1")
+        win.reload_devices()
+        self.assertEqual(win.pages["people"].table.rowCount(), 1)
+        pal = CommandPalette(win)
+        pal.edit.setText("192.168.1.77")
+        self.assertEqual(pal.list.count(), 1)
+        pal.edit.setText("laboratorio")
+        self.assertGreaterEqual(pal.list.count(), 1)
+        pal.reject()
+        ReservationsDialog(win).reject()
+        Wizard(win).reject()
+        win.host_report = host_security.HostReport(firewall={"Público": False})
+        res = win.run_audit(save=False)
+        self.assertTrue(any(f.id == "host:firewall" for f in res.risks))
+        win.pages["audit"].refresh()
+        win.pages["wifi"].refresh()
+        win.pages["connection"].refresh()
+        win._update_tray()
+        win.enter_lab()
+        self.assertTrue(win.lab_mode)
+        for _ in range(200):
+            self.app.processEvents()
+            if not win.scanning:
+                break
+            import time
+            time.sleep(0.02)
+        self.assertEqual(str(win.local.network), "192.168.50.0/24")
+        self.assertEqual(win.store.path.name, "laboratorio.db")
+        win.start_scan = lambda background=False: None       # al volver no se escanea la red real
+        win.exit_lab()
+        self.assertFalse(win.lab_mode)
+        self.assertEqual(win.store.path.name, "wifiquien.db")
         self._close(win)
 
         # «reinicio»: una ventana nueva lee lo guardado

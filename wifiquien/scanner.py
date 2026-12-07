@@ -16,7 +16,7 @@ from typing import Callable, Iterable
 from wifiquien import names as names_mod
 from wifiquien import oui
 from wifiquien.classify import classify
-from wifiquien.net import IS_WINDOWS, LocalNetwork, normalize_mac, run
+from wifiquien.net import IS_MAC, IS_WINDOWS, LocalNetwork, normalize_mac, run
 from wifiquien.ports import COMMON_PORTS
 
 ProgressFn = Callable[[int, int], None]
@@ -61,7 +61,8 @@ def ping(ip: str, timeout_ms: int = 600) -> bool:
         # En Windows "Host de destino inaccesible" también devuelve 0: buscamos el TTL.
         return "TTL=" in out.upper()
     secs = max(1, round(timeout_ms / 1000))
-    out = run(["ping", "-c", "1", "-W", str(secs), ip], timeout=secs + 3)
+    wait = str(timeout_ms) if IS_MAC else str(secs)      # en macOS -W va en milisegundos
+    out = run(["ping", "-c", "1", "-W", wait, ip], timeout=secs + 3)
     return "ttl=" in out.lower()
 
 
@@ -85,7 +86,8 @@ def ping_ms(ip: str, timeout_ms: int = 1000) -> float | None:
         out = run(["ping", "-n", "1", "-w", str(timeout_ms), ip], timeout=timeout_ms / 1000 + 3)
     else:
         secs = max(1, round(timeout_ms / 1000))
-        out = run(["ping", "-c", "1", "-W", str(secs), ip], timeout=secs + 3)
+        wait = str(timeout_ms) if IS_MAC else str(secs)
+        out = run(["ping", "-c", "1", "-W", wait, ip], timeout=secs + 3)
     return parse_ping_ms(out)
 
 
@@ -116,9 +118,21 @@ def parse_arp_output(text: str) -> dict[str, str]:
     return table
 
 
+def parse_arp_bsd(text: str) -> dict[str, str]:
+    """`arp -an` de macOS: «? (192.168.1.1) at a4:2b:b0:1:2:3 on en0» (quita los ceros a la izquierda)."""
+    table: dict[str, str] = {}
+    for m in re.finditer(r"\((\d{1,3}(?:\.\d{1,3}){3})\)\s+at\s+([0-9a-fA-F:]{11,17})", text):
+        mac = normalize_mac(":".join(p.zfill(2) for p in m.group(2).split(":")))
+        if mac and mac != "00:00:00:00:00:00" and _is_unicast(mac):
+            table[m.group(1)] = mac
+    return table
+
+
 def arp_table(local_ip: str) -> dict[str, str]:
     if IS_WINDOWS:
         return parse_arp_output(run(["arp", "-a", "-N", local_ip]))
+    if IS_MAC:
+        return parse_arp_bsd(run(["arp", "-an"]))
     try:
         return parse_arp_output(Path("/proc/net/arp").read_text())
     except OSError:
@@ -130,6 +144,10 @@ def default_gateway() -> str | None:
         out = run(["route", "print", "-4", "0.0.0.0"])
         m = re.search(r"^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})", out, re.M)
     else:
+        if IS_MAC:
+            out = run(["route", "-n", "get", "default"])
+            m = re.search(r"gateway:\s*(\d{1,3}(?:\.\d{1,3}){3})", out)
+            return m.group(1) if m else None
         out = run(["ip", "route", "show", "default"])
         m = re.search(r"default via (\d{1,3}(?:\.\d{1,3}){3})", out)
     return m.group(1) if m else None

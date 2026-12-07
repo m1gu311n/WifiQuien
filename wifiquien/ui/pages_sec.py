@@ -274,6 +274,8 @@ class RouterPage(Page):
     def run(self) -> None:
         if not self.main.local:
             return
+        if not self.main.require_real():
+            return
         self.b_run.setEnabled(False)
         self.summary.setText("⏳  " + t("Revisando tu router (unos segundos)…"))
         local = self.main.local

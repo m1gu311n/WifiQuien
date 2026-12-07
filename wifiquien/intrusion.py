@@ -185,3 +185,70 @@ def record_security_issues(center: A.AlertCenter, network: str, issues) -> list[
         if a:
             out.append(a)
     return out
+
+
+# --------------------------------------------------------------------------- 0.5.0
+def critical_missing(store: db.Store, center: A.AlertCenter, network: str,
+                     devices: list[db.StoredDevice]) -> list[A.Alert]:
+    """Aparatos marcados como imprescindibles (cámara, NAS, alarma…) que dejan de responder.
+
+    Se espera a que falten en los dos últimos escaneos para no avisar por un ping perdido.
+    """
+    online = {d.key for d in devices}
+    out = []
+    for d in store.devices(network):
+        if not d.critical or d.key in online or not store.missed_last_scans(network, d.key, 2):
+            continue
+        a = center.raise_alert(
+            network, A.CAT_GONE, A.MEDIUM, f"{d.display_name} no responde",
+            detail=f"{_describe(d)} · visto por última vez {d.seen_ago}",
+            reason="Lo marcaste como imprescindible y no ha aparecido en los dos últimos escaneos.",
+            advice="Comprueba que esté encendido y conectado. Si es una cámara o una alarma, revisa su app.",
+            device_key=d.key, dedup=f"critical:{d.key}", quiet_hours=6)
+        if a:
+            out.append(a)
+    return out
+
+
+def ip_conflicts(claims: dict[str, list[tuple[str, str]]], min_switches: int = 3) -> list[tuple[str, list[str]]]:
+    """IP que van y vienen entre dos o más MAC en poco tiempo: posible conflicto de IP.
+
+    claims: IP -> [(fecha, MAC), ...] ordenado. Devuelve [(ip, [macs])].
+    """
+    out = []
+    for ip, seq in claims.items():
+        macs = [m for _, m in seq]
+        if len(set(macs)) < 2:
+            continue
+        switches = sum(1 for a, b in zip(macs, macs[1:]) if a != b)
+        if switches >= min_switches:
+            out.append((ip, sorted(set(macs))))
+    return out
+
+
+def duplicate_ips(devices) -> list[tuple[str, list[str]]]:
+    """La misma IP con dos MAC en un mismo escaneo."""
+    seen: dict[str, set[str]] = {}
+    for d in devices:
+        if d.ip and d.mac:
+            seen.setdefault(d.ip, set()).add(d.mac)
+    return [(ip, sorted(m)) for ip, m in seen.items() if len(m) > 1]
+
+
+def record_ip_conflicts(store: db.Store, center: A.AlertCenter, network: str, found) -> list[A.Alert]:
+    """Guarda qué MAC tenía cada IP y avisa de los posibles conflictos."""
+    store.record_ip_claims(network, [(d.ip, d.mac) for d in found if d.ip and d.mac])
+    out = []
+    names = {d.mac: d.display_name for d in store.devices(network) if d.mac}
+    for ip, macs in duplicate_ips(found) + ip_conflicts(store.ip_claims(network, 24)):
+        who = ", ".join(f"{names.get(m, 'Sin nombre')} ({m})" for m in macs)
+        a = center.raise_alert(
+            network, A.CAT_ANOMALY, A.MEDIUM, f"Posible conflicto de IP en {ip}",
+            detail=f"La IP {ip} ha ido pasando de un aparato a otro: {who}.",
+            reason="Dos aparatos parecen usar la misma IP. Es una deducción a partir de los escaneos, no una certeza.",
+            advice="Suele pasar cuando un aparato tiene una IP fija puesta a mano dentro del rango del DHCP. Pon esa IP "
+                   "fuera del rango o, mejor, reserva la IP en el router (Dispositivos → Reservar IP).",
+            dedup=f"ipconflict:{ip}", quiet_hours=24)
+        if a:
+            out.append(a)
+    return out

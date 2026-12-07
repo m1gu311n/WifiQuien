@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.4.0)
+# WifiQuién: arquitectura técnica (0.5.0)
 
 ## Tecnología
 
@@ -10,7 +10,8 @@
 | Red | Biblioteca estándar (sockets, `urllib`, `ctypes`) y órdenes del sistema (`ping`, `arp`, `netsh`, `ip`) | Sin dependencias ni permisos de administrador |
 | Empaquetado | PyInstaller (.exe), Inno Setup (instalador), tar.gz (Linux) | |
 
-La única dependencia de terceros sigue siendo **PySide6**. No se ha añadido ninguna en la 0.4.0.
+La única dependencia de terceros sigue siendo **PySide6**. La 0.5.0 tampoco añade ninguna: el generador de QR, el
+cliente DNS, el cliente MQTT y el lector de capturas están escritos con la biblioteca estándar.
 
 ## Capas
 
@@ -48,6 +49,21 @@ wifiquien/
   traffic.py        contadores de tráfico: router (UPnP) y este equipo (GetIfTable2 / /proc/net/dev)
   routers.py        adaptadores de router con capacidades declaradas (ZTE, TP-Link, ASUS, Huawei, genérico)
   access.py         flujo de bloqueo y desbloqueo con protecciones y verificación posterior
+  linequality.py    pérdida de paquetes, jitter y prueba de saturación (0.5.0)
+  dns_bench.py      comparador de DNS con cliente UDP propio (0.5.0)
+  public_ip.py      IP pública opcional (0.5.0)
+  isp_report.py     expediente para la operadora (0.5.0)
+  privacy.py        modo privacidad de los informes (0.5.0)
+  wifi_safety.py    redes gemelas, puntos de acceso, contraseña y QR de invitados (0.5.0)
+  qr.py             generador QR ISO/IEC 18004, modo byte, versiones 1-10 (0.5.0)
+  reservations.py   ayuda para reservar IP (0.5.0)
+  host_security.py  cortafuegos, puertos en escucha y carpetas compartidas; SMB en la red (0.5.0)
+  lab.py            red simulada para clase (0.5.0)
+  pcap.py           lector de .pcap/.pcapng con explicación en español (0.5.0)
+  teacher.py        exportar, importar y corregir prácticas (0.5.0)
+  mqtt.py           cliente MQTT 3.1.1 mínimo y mensajes de Home Assistant (0.5.0)
+  secret.py         secretos cifrados con DPAPI en Windows (0.5.0)
+  i18n_extra.py     catalán, gallego, euskera y portugués (0.5.0, parcial)
   db.py             SQLite: dispositivos, escaneos, eventos, alertas, auditorías, tráfico, bloqueos…
   … (resto de módulos de versiones anteriores: scanner, net, names, oui, classify, ports, router_check,
      router_info, wifi_quality, monitor, speedtest, dhcp, dns_check, ipv6, upnp, security, wol, report,
@@ -59,12 +75,14 @@ wifiquien/
     traffic_monitor.py  muestreo de tráfico cada 5 s y volcado por minuto a SQLite
     window.py       ventana principal
     pages_*.py      páginas
+    pages_extra.py  piezas de la 0.5.0 (tarjetas, Personas, laboratorio, pcap, profesor, MQTT, asistente, Ctrl+K)
 docs/ARQUITECTURA.md  este documento
-tests/            pruebas automáticas (111), incluida una prueba de humo de la interfaz sin pantalla
+tests/            pruebas automáticas (155), incluida una prueba de humo de la interfaz sin pantalla
+.github/workflows pruebas en Windows/Linux/macOS y publicación de versiones (con firma opcional)
 packaging/        .exe, instalador de Windows y paquete de Linux
 ```
 
-## Base de datos (esquema 5)
+## Base de datos (esquema 6)
 
 Se migra sola desde cualquier versión anterior (`Store._migrate`, `EXTRA_COLUMNS`). Tablas nuevas en la 0.4.0:
 
@@ -77,7 +95,12 @@ Se migra sola desde cualquier versión anterior (`Store._migrate`, `EXTRA_COLUMN
 | `access_rules` | bloqueos registrados y su estado (pendiente, aplicado, verificado, sigue conectado, retirando) |
 | `access_log` | registro de cada operación de control de acceso |
 
-Columnas nuevas en `devices`: `tags` (etiquetas) y `trust` (propio / confianza). Tipos de evento nuevos en
+Columnas nuevas en `devices`: `tags` (etiquetas) y `trust` (propio / confianza).
+
+Esquema 6 (0.5.0): `devices.owner` (persona) y `devices.critical` (imprescindible); `latency.loss_pct` y
+`latency.jitter_ms`; tabla `ip_claims` (qué MAC tenía cada IP en cada escaneo, 48 h, para deducir conflictos de
+IP). La latencia se guarda ahora 31 días (antes 7) para el expediente de la operadora. El modo laboratorio usa otro
+archivo (`laboratorio.db`) con el mismo esquema. Tipos de evento nuevos en
 `events`: `cambio_ip`, `cambio_mac`, `config`, `auditoria`, `bloqueo`, `desbloqueo`.
 
 Duplicados: la clave de un aparato es su MAC por red; los móviles con MAC privada se fusionan por nombre de red
@@ -133,10 +156,24 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 | Auditoría: WPS, contraseña del panel, firmware, red de invitados | No verificable desde fuera: lista guiada, no resta puntos |
 | Actualizaciones de firmware disponibles | No disponible (no hay fuente oficial consultable) |
 | Bloqueo desde WifiQuién | No disponible en los routers soportados; flujo guiado y verificado |
+| Pérdida de paquetes y jitter | Real (4 pings a 1.1.1.1 por comprobación) |
+| Bufferbloat | Real (ping a 1.1.1.1 con descarga de Cloudflare en paralelo); nota orientativa |
+| Comparador de DNS | Real (consultas UDP); la primera ronda puede no estar en caché |
+| Redes gemelas | Deducción: mismo nombre con otra seguridad o punto de acceso nuevo. Puede ser un repetidor tuyo |
+| Puntos de acceso (mesh) | Real para lo que ve este equipo (`netsh` / `nmcli`) |
+| Fuerza de la contraseña | Estimación (entropía con penalizaciones), nunca se guarda |
+| Conflictos de IP | Deducción («posible») a partir de los escaneos |
+| Presencia por persona | Deducción a partir de si sus aparatos responden; inexacta con móviles en reposo |
+| Este equipo (cortafuegos, puertos, carpetas) | Real (órdenes del sistema, solo lectura) |
+| Carpetas compartidas en la red | Real (puertos 445/139 abiertos); no se comprueba SMBv1 ni contraseñas |
+| macOS | Experimental, sin probar en un Mac real |
 
 ## Seguridad interna
 
-- No se guarda ninguna contraseña (ni del router ni de nada): no hace falta para ninguna función actual.
+- No se guarda ninguna contraseña del router. La única que se puede guardar es la del bróker MQTT, cifrada con
+  DPAPI (solo la descifra tu usuario de Windows en este equipo); en Linux y macOS no se guarda.
+- La contraseña del wifi que se comprueba y la del QR de invitados solo están en memoria y se borran al salir de
+  la página.
 - Entradas validadas: MAC (`access.normalize_mac`), niveles de confianza, gravedades, estados, etiquetas (longitud
   y caracteres), motivos (longitud máxima), consultas SQL siempre con parámetros.
 - Operaciones administrativas protegidas: confirmación explícita, nunca este equipo ni el router, nada automático.
@@ -148,8 +185,13 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 ```powershell
 py -m pip install PySide6
 py -m wifiquien gui                       # la ventana
-py -m unittest discover -s tests -v       # 111 pruebas (la de interfaz se ejecuta sin pantalla)
+py -m unittest discover -s tests -v       # 155 pruebas (la de interfaz se ejecuta sin pantalla)
 ```
 
 Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en
 segundo plano), `sensitivity` (baja/normal/alta), `alert_cat:<categoría>` y `alert_notify:<categoría>`, `monitor`.
+0.5.0: `wizard_done`, `public_ip_check` / `public_ip` / `public_ip_since`, `contracted_down` / `contracted_up`,
+`isp_name`, `people_presence`, `report_private`, `bssids:<ssid>` (puntos de acceso conocidos), `mqtt_*`
+(`mqtt_password` cifrada con DPAPI) y `lab_step` (solo en `laboratorio.db`).
+
+Distribución (firma con SignPath, winget, macOS): [DISTRIBUCION.md](DISTRIBUCION.md).

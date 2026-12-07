@@ -1,5 +1,5 @@
 ﻿==============================================================
-  WifiQuién 0.4.0 (beta)
+  WifiQuién 0.5.0 (beta)
   Mira quién está en tu wifi / See who is on your wifi
 ==============================================================
 
@@ -113,6 +113,27 @@
 
   APRENDER
   - Fichas, práctica guiada con tu propia red, test y glosario.
+  - Modo laboratorio: una red inventada para practicar sin
+    tocar ninguna red de verdad.
+  - Analizar captura: abre un archivo de Wireshark (.pcap) y
+    te explica cada paquete en español.
+  - Modo profesor: junta y corrige las prácticas de la clase.
+
+  NUEVO EN LA 0.5.0
+  - Pulsa Ctrl+K para buscar cualquier aparato, página o acción.
+  - Velocidad y cortes: pérdida de paquetes, prueba de
+    saturación, comparador de DNS y un "expediente" en PDF
+    para reclamar a tu operadora si no te llega lo contratado.
+  - Calidad del wifi: avisa si alguien imita tu wifi, comprueba
+    si tu contraseña es segura (no se guarda) y crea un código
+    QR para que tus visitas se conecten.
+  - Personas: agrupa los aparatos por su dueño.
+  - En la ficha de un aparato, marca "Imprescindible" (cámara,
+    alarma...) y te avisará si deja de responder.
+  - Auditoría -> "Este equipo": cortafuegos y carpetas
+    compartidas de este ordenador.
+  - Ajustes: Home Assistant (MQTT) y modo privacidad para los
+    informes. Idiomas nuevos: català, galego, euskara, português.
 
   AJUSTES
   - Marca "Avisarme cuando entre un aparato nuevo" y
@@ -239,6 +260,27 @@ WHAT IS IT?
   LEARN
   - Cards, a guided practice on your own network, a quiz and
     a glossary.
+  - Lab mode: a made-up network to practise on without
+    touching any real network.
+  - Analyse capture: opens a Wireshark file (.pcap) and
+    explains each packet (in Spanish).
+  - Teacher mode: collects and grades the class's practices.
+
+  NEW IN 0.5.0
+  - Press Ctrl+K to find any device, page or action.
+  - Speed and outages: packet loss, a saturation (bufferbloat)
+    test, a DNS comparison and a PDF "case file" to complain
+    to your ISP if you don't get the speed you pay for.
+  - Wifi quality: warns if someone imitates your wifi, checks
+    whether your password is strong (never stored) and makes
+    a QR code so guests can join.
+  - People: groups devices by owner.
+  - In a device's card, tick "Essential" (camera, alarm...) and
+    you'll be warned if it stops responding.
+  - Audit -> "This computer": firewall and shared folders.
+  - Settings: Home Assistant (MQTT) and a privacy mode for
+    reports. New languages: Catalan, Galician, Basque and
+    Portuguese (partial).
 
   SETTINGS
   - Tick "Warn me when a new device joins" and WifiQuién will

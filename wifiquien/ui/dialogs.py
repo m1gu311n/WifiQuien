@@ -146,6 +146,17 @@ class DeviceDialog(QDialog):
         self.tags_edit.setPlaceholderText(t("Etiquetas separadas por comas (p. ej. niños, trabajo)"))
         self.tags_edit.editingFinished.connect(self.save_tags)
         form.addRow(label(t("Etiquetas:"), "muted"), self.tags_edit)
+
+        self.owner_box = QComboBox()
+        self.owner_box.setEditable(True)
+        self.owner_box.addItem("")
+        for o in self.main.store.owners(self.network):
+            self.owner_box.addItem(o)
+        self.owner_box.setCurrentText(d.owner or "")
+        self.owner_box.lineEdit().setPlaceholderText(t("¿De quién es? (opcional, para agrupar por persona)"))
+        self.owner_box.lineEdit().editingFinished.connect(self.save_owner)
+        self.owner_box.activated.connect(lambda _i: self.save_owner())
+        form.addRow(label(t("Persona:"), "muted"), self.owner_box)
         lay.addLayout(form)
 
         row = QHBoxLayout()
@@ -159,6 +170,11 @@ class DeviceDialog(QDialog):
         row.addWidget(self.watch_cb)
         row.addStretch()
         lay.addLayout(row)
+        self.critical_cb = QCheckBox(t("Imprescindible: avisarme si deja de responder (cámara, alarma, NAS…)"))
+        self.critical_cb.setChecked(d.critical)
+        self.critical_cb.setEnabled(not d.is_self)
+        self.critical_cb.toggled.connect(self.toggle_critical)
+        lay.addWidget(self.critical_cb)
 
         lay.addWidget(label(t("Notas"), "h3"))
         self.notes = QPlainTextEdit(d.notes or "")
@@ -255,6 +271,7 @@ class DeviceDialog(QDialog):
         self._save_notes()
         self.save_name()
         self.save_tags()
+        self.save_owner()
         super().accept()
 
     def _save_notes(self) -> None:
@@ -298,6 +315,18 @@ class DeviceDialog(QDialog):
             self.known_cb.blockSignals(False)
         self.main.reload_devices()
 
+    def save_owner(self) -> None:
+        owner = self.owner_box.currentText().strip()
+        if owner != (self.device.owner or ""):
+            self.main.store.set_owner(self.network, self.device.key, owner)
+            self.device.owner = owner or None
+            self.main.store.add_event(self.network, "config", f"Persona de {self.device.display_name}: "
+                                                              f"{owner or 'ninguna'}", self.device.key)
+
+    def toggle_critical(self, on: bool) -> None:
+        self.main.store.set_critical(self.network, self.device.key, on)
+        self.device.critical = on
+
     def save_tags(self) -> None:
         tags = [x for x in self.tags_edit.text().split(",") if x.strip()]
         self.main.store.set_tags(self.network, self.device.key, tags)
@@ -314,6 +343,8 @@ class DeviceDialog(QDialog):
         self.main.reload_devices()
 
     def wake_device(self) -> None:
+        if not self.main.require_real():
+            return
         try:
             wol.wake(self.device.mac)
         except (ValueError, OSError) as exc:
@@ -324,6 +355,8 @@ class DeviceDialog(QDialog):
             "debería encenderse en unos segundos."))
 
     def check_ports(self) -> None:
+        if not self.main.require_real():
+            return
         self.b_ports.setEnabled(False)
         self.ports_box.setHtml(f"<p style='color:{theme.MUTED}'>{t('Revisando los puertos más comunes...')}</p>")
         self._thread = run_in_thread(self, scan_ports, self.device.ip, on_done=self.show_ports,

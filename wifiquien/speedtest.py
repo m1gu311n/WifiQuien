@@ -18,8 +18,10 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Callable
 
+from wifiquien import __version__
+
 BASE = "https://speed.cloudflare.com"
-UA = {"User-Agent": "WifiQuien/0.4.0"}
+UA = {"User-Agent": f"WifiQuien/{__version__}"}
 
 ProgressFn = Callable[[int, int], None]
 

@@ -41,7 +41,7 @@ def _status_rows(items: list[tuple[str, str, str]]) -> str:
 
 def build(network: str, devices, checks=None, wifi=None, wifi_tips=None, *, security=None,
           outages=None, speed=None, router=None, dns=None, dhcp=None, latency=None,
-          ipv6=None, upnp=None, student: str | None = None) -> str:
+          ipv6=None, upnp=None, student: str | None = None, private: bool = False) -> str:
     """Construye el informe. Todo lo que no sea red y dispositivos es opcional.
 
     security: lista de alertas (con .at, .detail) · outages: lista de cortes · speed: SpeedResult
@@ -146,6 +146,8 @@ def build(network: str, devices, checks=None, wifi=None, wifi_tips=None, *, secu
                         f"de {len(ipv6.neighbors)} aparatos vecinos.</p>")
 
     who = f" · Alumno/a: <b>{_esc(student)}</b>" if student else ""
+    private_note = ("<p class='muted'>Modo privacidad: los nombres de los aparatos, las MAC completas y el nombre "
+                    "del wifi se han ocultado.</p>") if private else ""
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Informe de red — {APP_NAME}</title>
@@ -163,7 +165,7 @@ def build(network: str, devices, checks=None, wifi=None, wifi_tips=None, *, secu
 </style></head><body>
 <h1>Informe de red</h1>
 <p class="muted">Red {_esc(network)} · {now}{who}</p>
-{''.join(sections)}
+{private_note}{''.join(sections)}
 <p class="foot">Generado por {APP_NAME} {__version__}. Herramienta para mirar tu propia red, no para entrar en otras.</p>
 </body></html>"""
 

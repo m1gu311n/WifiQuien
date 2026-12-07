@@ -81,9 +81,18 @@ class WifiPage(Page):
         self.neighbors.setMinimumHeight(240)
         nb.add(self.neighbors)
         self.lay.addWidget(nb)
+
+        from wifiquien.ui.pages_extra import GuestQrCard, PasswordCard, WifiSafetyCard
+
+        self.safety = WifiSafetyCard(main)
+        self.lay.addWidget(self.safety)
+        self.lay.addWidget(PasswordCard())
+        self.lay.addWidget(GuestQrCard(main))
         self.lay.addStretch()
 
     def run(self) -> None:
+        if not self.main.require_real():
+            return
         self.b_check.setEnabled(False)
         self.sig_words.setText(t("Midiendo…"))
         self._thread = run_in_thread(self, wifi_quality.status, on_done=self.main.on_wifi_status,
@@ -96,6 +105,7 @@ class WifiPage(Page):
     def refresh(self) -> None:
         self.b_check.setEnabled(True)
         st = self.main.wifi_status
+        self.safety.refresh()
         clear_layout(self.tips_list)
         if not st:
             return
@@ -241,6 +251,15 @@ class ConnectionPage(Page):
         self.cuts.setMinimumHeight(160)
         cuts.add(self.cuts)
         self.lay.addWidget(cuts)
+
+        from wifiquien.ui.pages_extra import IspReportCard, LineQualityCard, PublicIpCard
+
+        self.quality = LineQualityCard(main)
+        self.public_ip = PublicIpCard(main)
+        self.isp = IspReportCard(main)
+        self.lay.insertWidget(self.lay.indexOf(chart) + 1, self.quality)
+        self.lay.addWidget(self.isp)
+        self.lay.addWidget(self.public_ip)
         self.lay.addStretch()
 
     def _speed_box(self, row: QHBoxLayout, title: str, unit: str):
@@ -254,11 +273,15 @@ class ConnectionPage(Page):
 
     # acciones
     def check_now(self) -> None:
+        if not self.main.require_real():
+            return
         self.b_check.setEnabled(False)
         self.st_title.setText(t("Comprobando la conexión…"))
         self.main.check_connection(done=lambda: self.b_check.setEnabled(True))
 
     def run_speed(self) -> None:
+        if not self.main.require_real():
+            return
         self.b_speed.setEnabled(False)
         self.speed_bar.show()
         self.speed_bar.setRange(0, 100)
@@ -289,11 +312,16 @@ class ConnectionPage(Page):
                 parts.append(f"{t('Router')}: {c.router_ms:.0f} ms")
             if c.internet_ms is not None:
                 parts.append(f"Internet: {c.internet_ms:.0f} ms ({t(monitor.latency_words(c.internet_ms))})")
+            if c.loss_pct:
+                parts.append(f"{t('pérdida')} {c.loss_pct:.0f} %")
             self.st_detail.setText(" · ".join(parts) + f"  ·  {t('comprobado')} {datetime.now().strftime('%H:%M')}")
             self.st_pill.set(lvl, t("Funciona") if lvl == "ok" else t("Caído"))
         self.refresh_chart()
         self.refresh_speed()
         self.refresh_cuts()
+        self.quality.refresh()
+        self.public_ip.refresh()
+        self.isp.refresh()
 
     def refresh_chart(self) -> None:
         if not self.main.local:

@@ -18,7 +18,7 @@ from wifiquien.classify import label as type_label
 from wifiquien.paths import data_dir
 from wifiquien.scanner import Device
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -143,6 +143,13 @@ CREATE TABLE IF NOT EXISTS access_log (
     result TEXT NOT NULL,
     detail TEXT
 );
+CREATE TABLE IF NOT EXISTS ip_claims (
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    ip TEXT NOT NULL,
+    mac TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ip_claims_net_ip ON ip_claims(network, ip, at);
 CREATE TABLE IF NOT EXISTS speedtests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     network TEXT NOT NULL,
@@ -157,8 +164,11 @@ CREATE TABLE IF NOT EXISTS speedtests (
 EXTRA_COLUMNS = {
     "devices": [("notes", "TEXT"), ("room", "TEXT"), ("watch", "INTEGER NOT NULL DEFAULT 0"),
                 # 0.4.0
-                ("tags", "TEXT"), ("trust", "TEXT")],
+                ("tags", "TEXT"), ("trust", "TEXT"),
+                # 0.5.0
+                ("owner", "TEXT"), ("critical", "INTEGER NOT NULL DEFAULT 0")],
     "events": [("detail", "TEXT")],
+    "latency": [("loss_pct", "REAL"), ("jitter_ms", "REAL")],
 }
 
 # Tipos de evento del historial
@@ -197,6 +207,8 @@ class StoredDevice:
     watch: bool = False
     tags: list[str] = field(default_factory=list)
     trust: str | None = None
+    owner: str | None = None          # persona a la que pertenece (lo pone el usuario)
+    critical: bool = False            # imprescindible: avisar si deja de responder
     is_new: bool = False
     online: bool = False
     ipv6: list[str] = field(default_factory=list)
@@ -276,6 +288,8 @@ class LatencySample:
     at: str
     router_ms: float | None
     internet_ms: float | None
+    loss_pct: float | None = None
+    jitter_ms: float | None = None
 
 
 @dataclass
@@ -555,14 +569,14 @@ class Store:
 
     # --- latencia ------------------------------------------------------------
     def record_latency(self, network: str, router_ms: float | None, internet_ms: float | None,
-                       keep_days: int = 7) -> None:
+                       keep_days: int = 31, loss_pct: float | None = None, jitter_ms: float | None = None) -> None:
         from datetime import timedelta
 
         cutoff = (datetime.now() - timedelta(days=keep_days)).isoformat(timespec="seconds")
         with self.conn:
             self.conn.execute(
-                "INSERT INTO latency(network, at, router_ms, internet_ms) VALUES(?,?,?,?)",
-                (network, _now(), router_ms, internet_ms),
+                "INSERT INTO latency(network, at, router_ms, internet_ms, loss_pct, jitter_ms) VALUES(?,?,?,?,?,?)",
+                (network, _now(), router_ms, internet_ms, loss_pct, jitter_ms),
             )
             self.conn.execute("DELETE FROM latency WHERE at<?", (cutoff,))
 
@@ -571,10 +585,11 @@ class Store:
 
         since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
         rows = self.conn.execute(
-            "SELECT at, router_ms, internet_ms FROM latency WHERE network=? AND at>=? ORDER BY at",
-            (network, since),
+            "SELECT at, router_ms, internet_ms, loss_pct, jitter_ms FROM latency WHERE network=? AND at>=? "
+            "ORDER BY at", (network, since),
         ).fetchall()
-        return [LatencySample(r["at"], r["router_ms"], r["internet_ms"]) for r in rows]
+        return [LatencySample(r["at"], r["router_ms"], r["internet_ms"], r["loss_pct"], r["jitter_ms"])
+                for r in rows]
 
     # --- test de velocidad ---------------------------------------------------
     def record_speed(self, network: str, down: float | None, up: float | None, ping: float | None) -> None:
@@ -775,6 +790,7 @@ class Store:
                 ports_checked_at=r["ports_checked_at"],
                 notes=r["notes"], room=r["room"], watch=bool(r["watch"]),
                 tags=[x for x in (r["tags"] or "").split(",") if x], trust=r["trust"],
+                owner=r["owner"], critical=bool(r["critical"]),
             )
             for r in rows
         ]
@@ -838,6 +854,63 @@ class Store:
         if trust:
             return self._update(network, ident, "trust=?, known=1", trust)
         return self._update(network, ident, "trust=NULL")
+
+    def set_owner(self, network: str, ident: str, owner: str | None) -> bool:
+        clean = " ".join((owner or "").split())[:40]
+        return self._update(network, ident, "owner=?", clean or None)
+
+    def set_critical(self, network: str, ident: str, critical: bool) -> bool:
+        return self._update(network, ident, "critical=?", int(bool(critical)))
+
+    def owners(self, network: str) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT DISTINCT owner FROM devices WHERE network=? AND owner IS NOT NULL AND owner<>'' ORDER BY owner",
+            (network,)).fetchall()
+        return [r["owner"] for r in rows]
+
+    def people(self, network: str) -> list[tuple[str, bool, list[StoredDevice]]]:
+        """Personas (dueños) con sus aparatos y si alguno estaba en el último escaneo."""
+        last = self.last_scan(network)
+        online = self._scan_keys(last["id"]) if last else set()
+        groups: dict[str, list[StoredDevice]] = {}
+        for d in self.devices(network):
+            if d.owner:
+                d.online = d.key in online
+                groups.setdefault(d.owner, []).append(d)
+        return [(name, any(d.online for d in devs), devs) for name, devs in sorted(groups.items())]
+
+    def missed_last_scans(self, network: str, key: str, n: int = 2) -> bool:
+        """¿Faltó el aparato en los `n` últimos escaneos (y había al menos `n`)?"""
+        ids = [r["id"] for r in self.conn.execute(
+            "SELECT id FROM scans WHERE network=? ORDER BY id DESC LIMIT ?", (network, n))]
+        if len(ids) < n:
+            return False
+        seen = self.conn.execute(
+            f"SELECT COUNT(*) FROM scan_devices WHERE key=? AND scan_id IN ({','.join('?' * len(ids))})",
+            (key, *ids)).fetchone()[0]
+        return seen == 0
+
+    # --- conflictos de IP -----------------------------------------------------
+    def record_ip_claims(self, network: str, pairs: list[tuple[str, str]], keep_hours: int = 48) -> None:
+        from datetime import timedelta
+
+        now = _now()
+        cutoff = (datetime.now() - timedelta(hours=keep_hours)).isoformat(timespec="seconds")
+        with self.conn:
+            self.conn.executemany("INSERT INTO ip_claims(network, at, ip, mac) VALUES(?,?,?,?)",
+                                  [(network, now, ip, mac) for ip, mac in pairs if ip and mac])
+            self.conn.execute("DELETE FROM ip_claims WHERE at<?", (cutoff,))
+
+    def ip_claims(self, network: str, hours: float = 24) -> dict[str, list[tuple[str, str]]]:
+        """IP -> [(fecha, MAC), ...] ordenado por fecha."""
+        from datetime import timedelta
+
+        since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+        out: dict[str, list[tuple[str, str]]] = {}
+        for r in self.conn.execute("SELECT at, ip, mac FROM ip_claims WHERE network=? AND at>=? ORDER BY at, rowid",
+                                   (network, since)):
+            out.setdefault(r["ip"], []).append((r["at"], r["mac"]))
+        return out
 
     # --- historial genérico --------------------------------------------------
     def add_event(self, network: str, kind: str, detail: str, key: str = "") -> None:
@@ -916,10 +989,10 @@ class Store:
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
             w.writerow(["Nombre", "Tipo", "Habitación", "IP", "MAC", "Fabricante", "Conocido", "Confianza",
-                        "Etiquetas", "Puertos abiertos", "Notas", "Visto por primera vez", "Visto por última vez"])
+                        "Etiquetas", "Persona", "Imprescindible", "Puertos abiertos", "Notas", "Visto por primera vez", "Visto por última vez"])
             for d in devs:
                 ports = ", ".join(map(str, d.open_ports)) if d.open_ports is not None else ""
                 w.writerow([d.display_name, type_label(d.device_type), d.room or "", d.ip, d.mac or "",
                             d.vendor or "", "Sí" if d.known else "No", d.trust or "", ", ".join(d.tags),
-                            ports, d.notes or "", d.first_seen, d.last_seen])
+                            d.owner or "", "Sí" if d.critical else "No", ports, d.notes or "", d.first_seen, d.last_seen])
         return len(devs)

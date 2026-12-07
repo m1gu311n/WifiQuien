@@ -65,6 +65,8 @@ class DevicesPage(Page):
         menu.addAction(t("Exportar CSV (Excel)…"), main.export_csv)
         b_report.setMenu(menu)
         self.header.add_action(b_report)
+        self.header.add_action(button(t("Reservar IP"), None, main.open_reservations,
+                                      t("Lista de aparatos a los que conviene fijar la IP en el router")))
 
         # barra de filtros
         bar = QHBoxLayout()

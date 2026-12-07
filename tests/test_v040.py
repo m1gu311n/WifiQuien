@@ -45,7 +45,7 @@ class TestSchema(Base):
         s = db.Store(path)
         cols = {r["name"] for r in s.conn.execute("PRAGMA table_info(devices)")}
         self.assertTrue({"tags", "trust", "room", "watch"} <= cols)
-        self.assertEqual(s.get_setting("schema_version"), "5")
+        self.assertEqual(s.get_setting("schema_version"), str(db.SCHEMA_VERSION))
         s.close()
 
     def test_trust_and_tags(self):

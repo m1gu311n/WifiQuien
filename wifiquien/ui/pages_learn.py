@@ -166,6 +166,8 @@ class _Practice(QWidget):
         bar.addStretch()
         bar.addWidget(button(t("Borrar respuestas"), None, self.clear))
         bar.addWidget(button(t("Guardar hoja (HTML)"), None, self.save))
+        bar.addWidget(button(t("Exportar para el profesor"), None, self.export_teacher,
+                             t("Archivo .json que tu profesor/a puede importar en «Modo profesor»")))
         bar.addWidget(button(t("Corregir"), "primary", self.grade))
         outer.addLayout(bar)
 
@@ -205,6 +207,22 @@ class _Practice(QWidget):
         net = str(self.main.local.network) if self.main.local else ""
         Path(path).write_text(practice.worksheet_html(self.results, self.student.text(), net), encoding="utf-8")
         QMessageBox.information(self, APP_NAME, t("Hoja guardada. Se abre en cualquier navegador."))
+
+
+    def export_teacher(self) -> None:
+        from wifiquien import teacher
+
+        self.grade()
+        if not self.student.text().strip():
+            QMessageBox.information(self, APP_NAME, t("Escribe tu nombre arriba para que tu profesor/a sepa de quién es."))
+            return
+        name = "".join(c for c in self.student.text().strip() if c.isalnum() or c in " -_")[:40] or "alumno"
+        path, _ = QFileDialog.getSaveFileName(self, t("Exportar práctica"), f"practica-{name}.json", "JSON (*.json)")
+        if not path:
+            return
+        net = str(self.main.local.network) if self.main.local else ""
+        teacher.save(teacher.export_results(self.results, self.student.text(), network=net), path)
+        QMessageBox.information(self, APP_NAME, t("Práctica exportada. Entrégale el archivo a tu profesor/a."))
 
 
 class _Glossary(QWidget):
@@ -250,7 +268,23 @@ class LearnPage(Page):
         self.tabs.addTab(self.practice, "🧪  " + t("Práctica guiada"))
         self.tabs.addTab(quiz_wrap, "✅  " + t("Test"))
         self.tabs.addTab(_Glossary(), "🔤  " + t("Glosario"))
+        from wifiquien.ui.pages_extra import LabTab, PcapTab, TeacherTab
+
+        self.lab = LabTab(main)
+        self.pcap = PcapTab()
+        self.teacher = TeacherTab(main)
+        self.tabs.addTab(self.lab, "🧪  " + t("Modo laboratorio"))
+        self.tabs.addTab(self.pcap, "📦  " + t("Analizar captura"))
+        self.tabs.addTab(self.teacher, "🧑‍🏫  " + t("Modo profesor"))
         self.lay.addWidget(self.tabs, 1)
+
+    def show_tab(self, name) -> None:
+        widget = {"lab": self.lab, "pcap": self.pcap, "teacher": self.teacher, "practice": self.practice}.get(name)
+        if widget is not None:
+            self.tabs.setCurrentWidget(widget)
+        elif isinstance(name, int):
+            self.tabs.setCurrentIndex(name)
 
     def refresh(self) -> None:
         self.cards.refresh()
+        self.lab.refresh()

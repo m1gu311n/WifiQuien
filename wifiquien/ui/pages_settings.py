@@ -103,15 +103,20 @@ class SettingsPage(Page):
         lrow = QHBoxLayout()
         lrow.addWidget(label(t("Idioma:")))
         self.lang = QComboBox()
-        self.lang.addItem("Español", "es")
-        self.lang.addItem("English", "en")
-        self.lang.setCurrentIndex(0 if i18n.language() == "es" else 1)
+        for code, name, coverage in i18n.LANGUAGES:
+            self.lang.addItem(name if coverage == "completa" else f"{name} ({t('parcial')})", code)
+        self.lang.setCurrentIndex(max(0, self.lang.findData(i18n.language())))
         self.lang.currentIndexChanged.connect(self.change_language)
         lrow.addWidget(self.lang)
         lrow.addStretch()
         lang.add(lrow)
         lang.add(label(t("La interfaz cambia al momento."), "small", wrap=True))
         self.lay.addWidget(lang)
+
+        from wifiquien.ui.pages_extra import ExtraSettingsCards
+
+        self.extra = ExtraSettingsCards(main)
+        self.lay.addWidget(self.extra)
 
         # datos
         data = Card(t("Datos"))
@@ -133,8 +138,13 @@ class SettingsPage(Page):
             "• <b>Vigilancia de la conexión</b>: un ping a 1.1.1.1 (Cloudflare) cada minuto.<br>"
             "• <b>Test de velocidad</b>: datos de relleno con speed.cloudflare.com.<br>"
             "• <b>Comprobar DNS</b>: las mismas consultas de nombres que hace tu navegador.<br>"
+            "• <b>Prueba de saturación</b>: datos de relleno de speed.cloudflare.com mientras hace ping a 1.1.1.1.<br>"
+            "• <b>Comparar DNS</b>: preguntas por 5 webs conocidas a Cloudflare, Google y Quad9.<br>"
+            "• <b>IP pública</b>: una consulta a 1.1.1.1/cdn-cgi/trace como mucho cada 30 minutos.<br>"
+            "• <b>MQTT</b>: solo a tu bróker (normalmente en tu red), si lo configuras.<br>"
             "El monitor de tráfico y el control de acceso no salen de tu red: leen los contadores del router por UPnP "
-            "y los de este equipo. WifiQuién no guarda contraseñas del router ni de nada."), "ok", "🔒"))
+            "y los de este equipo. WifiQuién no guarda contraseñas del router; la del bróker MQTT, si la escribes, "
+            "se guarda cifrada con DPAPI (Windows)."), "ok", "🔒"))
         self.lay.addWidget(priv)
 
         self.lay.addWidget(label(f"{APP_NAME} {__version__} (beta) · {t('Código abierto, licencia MIT.')} "

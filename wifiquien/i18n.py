@@ -1,4 +1,5 @@
-"""Traducción de la interfaz. Idiomas: español (por defecto) e inglés.
+"""Traducción de la interfaz. Idiomas: español (por defecto), inglés y, en parte, catalán, gallego,
+euskera y portugués.
 
 Se traduce por el texto en español: `t("Escanear ahora")`. Si no hay traducción, se
 muestra el español tal cual (así nunca sale una cadena vacía). El idioma se guarda en
@@ -68,14 +69,25 @@ EN: dict[str, str] = {
 
 from wifiquien.i18n_en import EN_UI  # noqa: E402
 from wifiquien.i18n_en04 import EN_04  # noqa: E402
+from wifiquien.i18n_en05 import EN_05  # noqa: E402
 
 EN.update(EN_UI)
 EN.update(EN_04)
+EN.update(EN_05)
+
+
+from wifiquien.i18n_extra import CATALOGS, NAMES as EXTRA_NAMES  # noqa: E402
+
+CATALOGS = {"en": EN, **CATALOGS}
+# (código, nombre en su idioma, cobertura)
+LANGUAGES = [("es", "Español", "completa"), ("en", "English", "completa")] + [
+    (code, name, "parcial") for code, name in EXTRA_NAMES.items()]
 
 
 def set_language(lang: str) -> None:
     global _lang
-    _lang = "en" if str(lang).lower().startswith("en") else "es"
+    code = str(lang).lower()[:2]
+    _lang = code if code in CATALOGS else "es"
 
 
 def language() -> str:
@@ -85,4 +97,7 @@ def language() -> str:
 def t(es: str) -> str:
     if _lang == "es":
         return es
-    return EN.get(es, es)
+    cat = CATALOGS.get(_lang, {})
+    if es in cat:
+        return cat[es]
+    return es

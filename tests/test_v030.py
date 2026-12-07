@@ -237,9 +237,9 @@ class StoreV4Tests(unittest.TestCase):
         s = Store(self.path)
         s.record_latency(NET, 1.0, 5.0)
         s.record_latency(NET, 2.0, None)
-        old = (datetime.now() - timedelta(days=10)).isoformat(timespec="seconds")
+        old = (datetime.now() - timedelta(days=40)).isoformat(timespec="seconds")
         s.conn.execute("INSERT INTO latency(network, at, router_ms, internet_ms) VALUES(?,?,?,?)", (NET, old, 1, 1))
-        s.record_latency(NET, 1.5, 6.0)                 # borra lo de hace más de 7 días
+        s.record_latency(NET, 1.5, 6.0)                 # borra lo de hace más de 31 días (0.5.0: un mes, para el expediente)
         lat = s.latency(NET, 24)
         self.assertEqual(len(lat), 3)
         self.assertIsNone(lat[1].internet_ms)

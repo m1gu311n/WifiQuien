@@ -29,6 +29,8 @@ class ConnState:
     internet_ok: bool
     router_ms: float | None = None
     internet_ms: float | None = None
+    loss_pct: float | None = None      # % de pings a Internet que no volvieron
+    jitter_ms: float | None = None     # variación entre pings consecutivos
 
     @property
     def status(self) -> str:
@@ -58,10 +60,18 @@ def latency_words(ms: float | None) -> str:
     return "lenta"
 
 
-def check(gateway: str | None = None, internet_target: str = INTERNET_TARGET) -> ConnState:
+PINGS = 4   # pings a Internet en cada comprobación (para medir pérdida y jitter)
+
+
+def check(gateway: str | None = None, internet_target: str = INTERNET_TARGET, pings: int = PINGS) -> ConnState:
+    from wifiquien.linequality import summarize
+
     gw = gateway or default_gateway()
     router_ms = ping_ms(gw, timeout_ms=800) if gw else None
     # Solo preguntamos por Internet si el router responde (si no, ya sabemos el resultado)
-    internet_ms = ping_ms(internet_target, timeout_ms=1500) if router_ms is not None else None
-    return ConnState(router_ok=router_ms is not None, internet_ok=internet_ms is not None,
-                     router_ms=router_ms, internet_ms=internet_ms)
+    if router_ms is None:
+        return ConnState(router_ok=False, internet_ok=False)
+    samples = [ping_ms(internet_target, timeout_ms=1500) for _ in range(max(1, pings))]
+    q = summarize(samples)
+    return ConnState(router_ok=True, internet_ok=q.received > 0, router_ms=router_ms, internet_ms=q.avg_ms,
+                     loss_pct=q.loss_pct if q.received else None, jitter_ms=q.jitter_ms)
