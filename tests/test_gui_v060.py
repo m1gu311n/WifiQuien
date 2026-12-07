@@ -27,9 +27,13 @@ class TestGuiV060(unittest.TestCase):
         os.environ["LOCALAPPDATA"] = cls.tmp
         os.environ["XDG_DATA_HOME"] = cls.tmp
         cls.app = QApplication.instance() or QApplication([])
+        import fake_secret
+        cls._secret_patches = fake_secret.install()     # DPAPI solo existe en Windows
 
     @classmethod
     def tearDownClass(cls):
+        import fake_secret
+        fake_secret.stop(cls._secret_patches)
         for key, val in zip(("LOCALAPPDATA", "XDG_DATA_HOME"), cls._old):
             if val is None:
                 os.environ.pop(key, None)

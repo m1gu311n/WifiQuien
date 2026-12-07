@@ -70,6 +70,9 @@ class Gateway:
         self.state.expire(now)
         eff = self.state.effective(now)
         snapshot = (json.dumps(eff, sort_keys=True), tuple(self.state.dns_blocklist))
+        if not force and snapshot == self._last_effective and self._drifted(eff):
+            log.warning("Las reglas cargadas no coinciden con las guardadas (¿alguien las borró?): se reaplican.")
+            force = True
         if force or snapshot != self._last_effective:
             self.last_result = self.backend.apply(eff, self.state.dns_blocklist)
             self.last_apply = now.isoformat(timespec="seconds")
@@ -78,6 +81,20 @@ class Gateway:
             else:
                 log.error("No se pudieron aplicar las reglas: %s", self.last_result.detail)
         return self.last_result
+
+    def _drifted(self, eff: dict) -> bool:
+        """¿Falta en el sistema alguna regla de bloqueo que debería estar cargada?"""
+        try:
+            applied = self.backend.applied()
+        except Exception:  # noqa: BLE001
+            return False
+        for mac, r in eff.items():
+            scope = r.get("scope")
+            if scope and scope not in applied.get(mac, set()):
+                return True
+            if r.get("rate_kbit") and not scope and "marca" not in applied.get(mac, set()):
+                return True
+        return False
 
     def loop(self, every: float = 30.0) -> None:
         while not self._stop.wait(every):

@@ -62,6 +62,26 @@ class TestAccounting(unittest.TestCase):
         self.assertEqual(b.usage()[0]["down_bytes"], 2)
 
 
+class TestGatewayDrift(unittest.TestCase):
+    def test_reapplies_when_rules_disappear(self):
+        b = backends.DryRunBackend(backends.NetConfig(lan_if="br-lan"))
+        st = State(Path(tempfile.mkdtemp()) / "estado.json")
+        gw = Gateway(st, b)
+        st.set_block("AA:00:00:00:00:20", "internet")
+        st.set_limit("AA:00:00:00:00:21", 800)
+        gw.reconcile()
+        self.assertEqual(b.applies, 1)
+        gw.reconcile()
+        self.assertEqual(b.applies, 1)                  # nada cambió: no se reaplica
+        b.last_script = ""                              # alguien borra la tabla a mano
+        gw.reconcile()
+        self.assertEqual(b.applies, 2)
+        self.assertEqual(b.applied()["AA:00:00:00:00:20"], {"internet"})
+        b.last_script = b.last_script.replace('comment "wq:marca"', 'comment "otra"')   # falta solo el límite
+        gw.reconcile()
+        self.assertEqual(b.applies, 3)
+
+
 class TestGatewayHTTP(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

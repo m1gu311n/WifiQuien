@@ -66,7 +66,8 @@ check "check: el sistema cumple los requisitos" \
   G env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway check --backend nftables --lan-if gwlan
 
 start_gw() {
-  G env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway serve --backend nftables --lan-if gwlan \
+  # sin pasar por la función G: así $! es el PID del propio Python (ip netns exec y env hacen exec)
+  ip netns exec gw env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway serve --backend nftables --lan-if gwlan \
     --listen 10.10.0.1 --port 8787 --state-dir "$STATE" >>"$LOG" 2>&1 &
   GW_PID=$!
   for _ in $(seq 1 50); do
@@ -109,11 +110,24 @@ check "Bloqueo de Internet: /verify lee la regla cargada en nftables" \
 UP2="$(api GET /usage | jget '[x for x in d["devices"] if x["ip"]=="10.10.0.2"][0]["up_bytes"]' 2>/dev/null || echo 0)"
 check "Consumo: los contadores se conservan al reaplicar reglas ($UP → $UP2)" test "${UP2:-0}" -ge "${UP:-0}"
 
-# reinicio del gateway: las reglas guardadas se vuelven a cargar
-kill "$GW_PID"; wait "$GW_PID" 2>/dev/null; GW_PID=""
-G nft delete table inet wifiquien 2>/dev/null
+# alguien borra las reglas a mano con el gateway en marcha: debe notarlo y reaplicarlas (bucle de 30 s)
+G nft delete table inet wifiquien
 check "Tras borrar la tabla a mano, el cliente vuelve a tener Internet" ping_inet
+echo "Esperando a que el gateway note que faltan sus reglas (hasta 45 s)…"
+OK=1; for _ in $(seq 1 15); do sleep 3; if ! ping_inet; then OK=0; break; fi; done
+check "El gateway nota que borraron sus reglas y las reaplica solo" test "$OK" = 0
+
+# reinicio real del gateway: las reglas guardadas se vuelven a cargar al arrancar
+stop_gw() {
+  kill "$GW_PID" 2>/dev/null; wait "$GW_PID" 2>/dev/null; GW_PID=""
+  pkill -f "wifiquien_gateway serve" 2>/dev/null; sleep 1
+  ! G curl -s -o /dev/null --max-time 2 "http://10.10.0.1:8787/"
+}
+check "El gateway se detiene de verdad (el puerto queda libre)" stop_gw
+G nft delete table inet wifiquien 2>/dev/null
+check "Con el gateway parado y sin tabla, el cliente tiene Internet" ping_inet
 check "El gateway vuelve a arrancar" start_gw
+check "Es un proceso nuevo (el registro muestra dos arranques)" test "$(grep -c 'Escuchando en' "$LOG")" = 2
 check "Tras reiniciar, el bloqueo guardado se reaplica solo" not ping_inet
 
 api POST /unblock "{\"mac\":\"$MAC\"}" >/dev/null
