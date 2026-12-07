@@ -3,13 +3,14 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
-py -m pip install --disable-pip-version-check -q pyinstaller PySide6-Essentials
+# En GitHub Actions usa el Python de setup-python ($env:pythonLocation); en casa, el lanzador «py»
+$py = if ($env:pythonLocation) { Join-Path $env:pythonLocation "python.exe" } else { "py" }
+& $py -m pip install --disable-pip-version-check -q pyinstaller PySide6-Essentials
 
 # La base de fabricantes va dentro del .exe
-if (-not (Test-Path "wifiquien\data\oui.csv")) {
-    New-Item -ItemType Directory -Force "wifiquien\data" | Out-Null
-    py -c "import urllib.request; urllib.request.urlretrieve('https://standards-oui.ieee.org/oui/oui.csv', r'wifiquien\data\oui.csv')"
-}
+& $py packaging\fetch_oui.py   # si el IEEE no deja descargarla, se compila sin ella
+$ouiData = @()
+if (Test-Path "wifiquien\data\oui.csv") { $ouiData = @("--add-data", "wifiquien\data\oui.csv;wifiquien\data") }
 
 # Solo usamos QtCore, QtGui, QtWidgets y QtSvg (iconos): fuera todo lo demás para que pese menos
 $exclude = @(
@@ -20,10 +21,10 @@ $exclude = @(
     "tkinter", "unittest"
 ) | ForEach-Object { "--exclude-module=$_" }
 
-py -m PyInstaller --noconfirm --clean --onefile --windowed `
+& $py -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name WifiQuien `
     --icon packaging\wifiquien.ico `
-    --add-data "wifiquien\data\oui.csv;wifiquien\data" `
+    @ouiData `
     --add-data "wifiquien\data\wifiquien.png;wifiquien\data" `
     @exclude `
     packaging\wifiquien_gui.py

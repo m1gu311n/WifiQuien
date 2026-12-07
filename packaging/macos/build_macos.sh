@@ -4,16 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-VERSION=$(python3 -c "import wifiquien; print(wifiquien.__version__)")
-python3 -m pip install --quiet pyinstaller PySide6-Essentials
+PY="${PYTHON:-python3}"
+VERSION=$("$PY" -c "import wifiquien; print(wifiquien.__version__)")
+"$PY" -m pip install --quiet pyinstaller PySide6-Essentials
 
-if [ ! -f wifiquien/data/oui.csv ]; then
-    mkdir -p wifiquien/data
-    python3 -c "import urllib.request; urllib.request.urlretrieve('https://standards-oui.ieee.org/oui/oui.csv', 'wifiquien/data/oui.csv')"
-fi
+"$PY" packaging/fetch_oui.py          # base de fabricantes (si el IEEE no deja, se compila sin ella)
+OUI_DATA=()
+[ -f wifiquien/data/oui.csv ] && OUI_DATA=(--add-data "wifiquien/data/oui.csv:wifiquien/data")
 
-python3 -m PyInstaller --noconfirm --clean --windowed --name WifiQuien \
-    --add-data "wifiquien/data/oui.csv:wifiquien/data" \
+"$PY" -m PyInstaller --noconfirm --clean --windowed --name WifiQuien \
+    ${OUI_DATA[@]+"${OUI_DATA[@]}"} \
     --add-data "wifiquien/data/wifiquien.png:wifiquien/data" \
     --exclude-module tkinter --exclude-module unittest \
     packaging/wifiquien_gui.py

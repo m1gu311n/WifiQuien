@@ -5,13 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-VERSION=$(python3 -c "import wifiquien; print(wifiquien.__version__)")
-python3 -m pip install --quiet pyinstaller PySide6-Essentials
+PY="${PYTHON:-python3}"
+VERSION=$("$PY" -c "import wifiquien; print(wifiquien.__version__)")
+"$PY" -m pip install --quiet pyinstaller PySide6-Essentials
 
-if [ ! -f wifiquien/data/oui.csv ]; then
-    mkdir -p wifiquien/data
-    python3 -c "import urllib.request; urllib.request.urlretrieve('https://standards-oui.ieee.org/oui/oui.csv', 'wifiquien/data/oui.csv')"
-fi
+"$PY" packaging/fetch_oui.py          # base de fabricantes (si el IEEE no deja, se compila sin ella)
+OUI_DATA=()
+[ -f wifiquien/data/oui.csv ] && OUI_DATA=(--add-data "wifiquien/data/oui.csv:wifiquien/data")
 
 EXCLUDE=""
 for m in PySide6.QtWebEngineCore PySide6.QtWebEngineWidgets PySide6.QtQml PySide6.QtQuick PySide6.QtPdf \
@@ -20,8 +20,8 @@ for m in PySide6.QtWebEngineCore PySide6.QtWebEngineWidgets PySide6.QtQml PySide
 done
 
 # shellcheck disable=SC2086
-python3 -m PyInstaller --noconfirm --clean --onefile --windowed --name wifiquien \
-    --add-data "wifiquien/data/oui.csv:wifiquien/data" \
+"$PY" -m PyInstaller --noconfirm --clean --onefile --windowed --name wifiquien \
+    ${OUI_DATA[@]+"${OUI_DATA[@]}"} \
     --add-data "wifiquien/data/wifiquien.png:wifiquien/data" \
     $EXCLUDE packaging/wifiquien_gui.py
 
