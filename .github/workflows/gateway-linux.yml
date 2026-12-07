@@ -1,0 +1,31 @@
+# Prueba del WifiQuién Gateway en Linux REAL con nftables, sin hardware (sustituye a probarlo en una Raspberry
+# Pi): crea tres espacios de red aislados (cliente, gateway e «Internet») y comprueba con tráfico real que los
+# bloqueos, el límite de velocidad, la pausa temporal y los contadores por aparato funcionan.
+name: Gateway en Linux
+
+on:
+  push:
+    branches: [main]
+    paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
+  pull_request:
+    paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  netns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Herramientas del sistema (nftables, iperf3)
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables iperf3 iproute2 curl
+      - name: Prueba en namespaces de red
+        run: sudo --preserve-env=GITHUB_STEP_SUMMARY PY="$(which python)" bash tests/linux/gateway_netns.sh

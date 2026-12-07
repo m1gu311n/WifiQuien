@@ -61,6 +61,9 @@ def main(argv=None) -> int:
         logging.warning(p)
     st = State(state_dir / "estado.json")
     gw = Gateway(st, backend)
+    gw.accounting_problem = backend.setup_accounting()
+    if gw.accounting_problem:
+        logging.warning(gw.accounting_problem)
     gw.reconcile(force=True)          # reaplica lo guardado al arrancar
     threading.Thread(target=gw.loop, daemon=True).start()
     httpd = serve(gw, load_or_create_token(state_dir), args.listen, args.port)

@@ -120,11 +120,20 @@ class TrafficPage(Page):
         self.lay.addLayout(row)
 
         per = Card(t("Consumo por aparato"))
-        per.add(label(t(
+        self.per_note = label(t(
             "Tu router no ofrece el consumo de cada aparato por una interfaz estándar, así que WifiQuién no puede "
-            "medirlo sin capturar el tráfico de los demás (cosa que no hace). Si necesitas ese dato, mira el panel "
-            "del router o la app de tu operadora: algunos modelos lo muestran en «Dispositivos» o «Estadísticas»."),
-            wrap=True))
+            "medirlo sin capturar el tráfico de los demás (cosa que no hace). Con WifiQuién Gateway sí se mide "
+            "(Administración → Gateway): el tráfico pasa por él y cuenta los bytes de cada aparato."), wrap=True)
+        self._per_default = self.per_note.text()
+        per.add(self.per_note)
+        from wifiquien.ui.pages_net import _table
+
+        self.per_table = _table(["Aparato", "Bajada ahora", "Subida ahora", "Bajado 24 h", "Subido 24 h"])
+        from PySide6.QtWidgets import QHeaderView
+
+        self.per_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.per_table.setMinimumHeight(220)
+        per.add(self.per_table)
         self.lay.addWidget(per)
         self.lay.addStretch()
         main.traffic.updated.connect(self._live_tick)
@@ -164,11 +173,33 @@ class TrafficPage(Page):
         else:
             self.live_note.setText(t(SCOPE_LABEL[self.scope]))
 
+    def _refresh_devices(self, net: str) -> None:
+        from wifiquien import analytics as AN
+        from wifiquien.ui.common import colored_item
+
+        totals = AN.device_totals(self.main.store, net, 24)
+        live = getattr(self.main, "gateway_usage_live", {})
+        keys = sorted(set(totals) | set(live), key=lambda k: -sum(totals.get(k, (0, 0))))
+        has = bool(keys)
+        self.per_table.setVisible(has)
+        self.per_note.setText(t("Medido por WifiQuién Gateway: solo el tráfico que pasa por él. La velocidad «ahora» "
+                                "es la media del último minuto.") if has else self._per_default)
+        names = {d.key: d.display_name for d in self.main.store.devices(net)}
+        self.per_table.setRowCount(len(keys))
+        for r, k in enumerate(keys):
+            down, up = live.get(k, (None, None))
+            bd, bu = totals.get(k, (0, 0))
+            vals = [f"{names.get(k, k)} · {k}", _mbps(down / 1e6) if down is not None else "—",
+                    _mbps(up / 1e6) if up is not None else "—", traffic.human_bytes(bd), traffic.human_bytes(bu)]
+            for c, v in enumerate(vals):
+                self.per_table.setItem(r, c, colored_item(v))
+
     def refresh(self) -> None:
         self._refresh_live()
         if not self.main.local:
             return
         net = str(self.main.local.network)
+        self._refresh_devices(net)
         st = self.main.store
         rx, tx, secs = st.traffic_total(net, traffic.INTERNET, 24)
         self.m_today.set(traffic.human_bytes(rx + tx),

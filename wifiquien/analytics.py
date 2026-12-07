@@ -184,3 +184,53 @@ class TrafficDeltaProvider(Provider):
                             device_key=self.device_key),
                 Measurement(f"subida_{self.scope}", d.up_bps, "bit/s", self.source, method, CALCULATED,
                             device_key=self.device_key)]
+
+
+class GatewayUsageProvider(Provider):
+    """Consumo por aparato a partir de los contadores del gateway (bytes acumulados por IP/MAC).
+
+    Recibe dos lecturas seguidas y guarda, por aparato, los bytes del intervalo (medido: diferencia de
+    contadores) y la velocidad media (calculado). Si un contador baja (gateway reiniciado), ese intervalo se
+    descarta: no se inventa nada.
+    """
+    name = "gateway_aparatos"
+
+    def __init__(self, previous: dict[str, dict], current: list[dict], seconds: float, at: str | None = None):
+        self.previous, self.current, self.seconds, self.at = previous, current, seconds, at
+
+    def collect(self, store, network: str) -> list[Measurement]:
+        out: list[Measurement] = []
+        if self.seconds <= 0:
+            return out
+        extra = {"at": self.at} if self.at else {}
+        for d in self.current:
+            mac = (d.get("mac") or "").upper()
+            prev = self.previous.get(d.get("ip"))
+            if not mac or not prev:
+                continue
+            down = d.get("down_bytes", 0) - prev.get("down_bytes", 0)
+            up = d.get("up_bytes", 0) - prev.get("up_bytes", 0)
+            if down < 0 or up < 0:
+                continue
+            out += [
+                Measurement("bytes_bajada_aparato", down, "B", SRC_GATEWAY, "diferencia de contadores nftables",
+                            MEASURED, device_key=mac, **extra),
+                Measurement("bytes_subida_aparato", up, "B", SRC_GATEWAY, "diferencia de contadores nftables",
+                            MEASURED, device_key=mac, **extra),
+                Measurement("bajada_aparato", down * 8 / self.seconds, "bit/s", SRC_GATEWAY,
+                            "bytes del intervalo / segundos", CALCULATED, device_key=mac, **extra),
+                Measurement("subida_aparato", up * 8 / self.seconds, "bit/s", SRC_GATEWAY,
+                            "bytes del intervalo / segundos", CALCULATED, device_key=mac, **extra),
+            ]
+        return out
+
+
+def device_totals(store, network: str, hours: float = 24) -> dict[str, tuple[int, int]]:
+    """{MAC: (bytes bajada, bytes subida)} en el periodo, sumando los intervalos medidos por el gateway."""
+    since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+    out: dict[str, list[int]] = {}
+    for i, metric in enumerate(("bytes_bajada_aparato", "bytes_subida_aparato")):
+        for r in store.conn.execute("SELECT device_key, SUM(value) FROM metrics WHERE network=? AND metric=? "
+                                    "AND at>=? GROUP BY device_key", (network, metric, since)):
+            out.setdefault(r[0], [0, 0])[i] = int(r[1] or 0)
+    return {k: (v[0], v[1]) for k, v in out.items()}

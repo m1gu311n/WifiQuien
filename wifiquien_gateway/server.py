@@ -14,6 +14,9 @@ Rutas (prefijo /api/v1):
   POST /schedules  {mac, scope, start, end, days?, date_from?, date_to?, name?}
   DELETE /schedules/<id>
   GET  /verify/<mac>           ¿está realmente cargada la regla en el sistema? (lee la tabla de nftables)
+  GET  /usage                  bytes subidos y bajados por aparato desde que arrancó el gateway
+
+Sin token: GET / (panel web para el móvil) y GET /panel.js. No contienen datos.
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ class Gateway:
         self.last_result = None
         self._last_effective = None
         self._stop = threading.Event()
+        self.accounting_problem = ""
 
     def reconcile(self, force: bool = False):
         now = self.clock()
@@ -118,7 +122,32 @@ def make_handler(gw: Gateway, token: str):
                 raise ValueError("se esperaba un objeto JSON")
             return data
 
+        def _static(self) -> bool:
+            from wifiquien_gateway import panel
+
+            path = self.path.split("?")[0]
+            if path in ("/", "/panel"):
+                body, ctype = panel.HTML, "text/html; charset=utf-8"
+            elif path == "/panel.js":
+                body, ctype = panel.JS, "application/javascript; charset=utf-8"
+            else:
+                return False
+            data = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return True
+
         def _route(self, method: str) -> None:
+            if method == "GET" and self._static():
+                return
             if not self._auth():
                 return
             path = self.path.split("?")[0].rstrip("/")
@@ -143,7 +172,13 @@ def make_handler(gw: Gateway, token: str):
                         "last_result": gw.last_result.detail if gw.last_result else None,
                         "last_ok": gw.last_result.ok if gw.last_result else None,
                         "rules": len(st.rules), "schedules": len(st.schedules),
-                        "dns_domains": len(st.dns_blocklist), "dns_enabled": bool(gw.backend.cfg.dnsmasq_file)}
+                        "dns_domains": len(st.dns_blocklist), "dns_enabled": bool(gw.backend.cfg.dnsmasq_file),
+                        "accounting": bool(gw.backend.cfg.lan_if) and not gw.accounting_problem,
+                        "accounting_problem": gw.accounting_problem}
+            if method == "GET" and path == "/usage":
+                devices = gw.backend.usage()
+                note = gw.accounting_problem or ("" if devices else "Aún no ha pasado tráfico por el gateway.")
+                return {"at": gw.clock().isoformat(timespec="seconds"), "devices": devices, "note": note}
             if method == "GET" and path == "/rules":
                 applied = {k: sorted(v) for k, v in gw.backend.applied().items()}
                 return {"rules": [vars(r) for r in st.rules.values()],

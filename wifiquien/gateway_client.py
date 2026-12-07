@@ -94,5 +94,8 @@ class GatewayClient:
     def delete_schedule(self, sid: int) -> dict:
         return self._req("DELETE", f"/schedules/{int(sid)}")
 
+    def usage(self) -> dict:
+        return self._req("GET", "/usage")
+
     def verify(self, mac: str) -> dict:
         return self._req("GET", f"/verify/{mac}")

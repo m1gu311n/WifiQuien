@@ -11,11 +11,16 @@ un PC normal de la red no puede bloquear a los demás aparatos: su tráfico no p
   que superan la tasa (límite combinado de bajada y subida, por vigilancia simple).
 - Dnsmasq (filtro DNS): escribe un archivo `address=/dominio/0.0.0.0` y recarga dnsmasq. Solo afecta a los
   aparatos que usen el gateway como servidor DNS; quien use otro DNS (o DNS cifrado) no queda filtrado.
+- Consumo por aparato: una tabla aparte (`inet wifiquien_acct`) que NO se borra al reaplicar reglas, con dos
+  conjuntos dinámicos con contador por IP (subida = sale por la LAN hacia fuera; bajada = entra en la LAN). La
+  IP se traduce a MAC con la tabla de vecinos del gateway (`ip neigh`). Solo cuenta lo que pasa por el gateway
+  y lo que no se ha descartado. Requiere indicar la interfaz LAN (`--lan-if`).
 - DryRunBackend: no toca el sistema; guarda lo que habría ejecutado. Para pruebas y para revisar antes.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -26,6 +31,7 @@ from pathlib import Path
 from wifiquien_gateway.state import SCOPE_FULL, SCOPE_INTERNET, SCOPE_PAUSE
 
 TABLE = "wifiquien"
+ACCT_TABLE = "wifiquien_acct"
 _RULE_RE = re.compile(r"ether saddr ([0-9a-fA-F:]{17}).*?comment \"wq:([a-z_]+)\"")
 
 
@@ -70,6 +76,56 @@ def build_nft(effective: dict[str, dict], cfg: NetConfig) -> str:
             f"}}\n")
 
 
+def build_accounting(cfg: NetConfig) -> str:
+    """Tabla de contadores por IP. Se crea una vez y se conserva (sus contadores no se pierden al reaplicar)."""
+    if not cfg.lan_if:
+        return ""
+    lan = cfg.lan_if
+    return (f"table inet {ACCT_TABLE} {{\n"
+            f"\tset up4 {{ type ipv4_addr; size 4096; flags dynamic; }}\n"
+            f"\tset down4 {{ type ipv4_addr; size 4096; flags dynamic; }}\n"
+            f"\tchain forward {{ type filter hook forward priority 10; policy accept; }}\n"
+            f"}}\n"
+            f"flush chain inet {ACCT_TABLE} forward\n"
+            f'add rule inet {ACCT_TABLE} forward iifname "{lan}" update @up4 {{ ip saddr counter }}\n'
+            f'add rule inet {ACCT_TABLE} forward oifname "{lan}" update @down4 {{ ip daddr counter }}\n')
+
+
+def parse_set_counters(json_text: str) -> dict[str, int]:
+    """`nft -j list set …` -> {IP: bytes}."""
+    out: dict[str, int] = {}
+    try:
+        data = json.loads(json_text or "{}")
+    except json.JSONDecodeError:
+        return out
+    for item in data.get("nftables", []):
+        st = item.get("set")
+        if not st:
+            continue
+        for el in st.get("elem", []) or []:
+            e = el.get("elem", el) if isinstance(el, dict) else None
+            if not isinstance(e, dict):
+                continue
+            val, counter = e.get("val"), e.get("counter") or {}
+            if isinstance(val, str):
+                out[val] = int(counter.get("bytes", 0))
+    return out
+
+
+def parse_neigh(json_text: str) -> dict[str, str]:
+    """`ip -j neigh show` -> {IP: MAC}."""
+    try:
+        rows = json.loads(json_text or "[]")
+    except json.JSONDecodeError:
+        return {}
+    return {r["dst"]: r["lladdr"].upper() for r in rows if isinstance(r, dict) and r.get("dst") and r.get("lladdr")}
+
+
+def merge_usage(up: dict[str, int], down: dict[str, int], neigh: dict[str, str]) -> list[dict]:
+    ips = sorted(set(up) | set(down))
+    return [{"ip": ip, "mac": neigh.get(ip), "up_bytes": up.get(ip, 0), "down_bytes": down.get(ip, 0)} for ip in ips]
+
+
 def build_dnsmasq(domains: list[str]) -> str:
     lines = ["# Generado por WifiQuién Gateway. No lo edites a mano: se reescribe."]
     for d in domains:
@@ -101,6 +157,14 @@ class Backend:
         """Problemas que impiden funcionar (lista vacía = listo)."""
         return []
 
+    def setup_accounting(self) -> str:
+        """Prepara los contadores por aparato. Devuelve un problema o cadena vacía."""
+        return "" if self.cfg.lan_if else "Sin --lan-if no se puede medir el consumo por aparato."
+
+    def usage(self) -> list[dict]:
+        """[{ip, mac, up_bytes, down_bytes}] acumulado desde que arrancó el gateway."""
+        return []
+
 
 class DryRunBackend(Backend):
     name = "simulacion"
@@ -110,6 +174,7 @@ class DryRunBackend(Backend):
         self.last_script = ""
         self.last_dns = ""
         self.applies = 0
+        self.fake_usage: list[dict] = []     # solo pruebas: lo que devolvería el sistema
 
     def apply(self, effective, dns_blocklist) -> ApplyResult:
         self.last_script = build_nft(effective, self.cfg)
@@ -119,6 +184,9 @@ class DryRunBackend(Backend):
 
     def applied(self) -> dict[str, set[str]]:
         return parse_applied(self.last_script)
+
+    def usage(self) -> list[dict]:
+        return [dict(u) for u in self.fake_usage]
 
 
 class NftablesBackend(Backend):
@@ -167,6 +235,26 @@ class NftablesBackend(Backend):
     def applied(self) -> dict[str, set[str]]:
         p = subprocess.run(["nft", "list", "table", "inet", TABLE], capture_output=True, text=True, timeout=10)
         return parse_applied(p.stdout) if p.returncode == 0 else {}
+
+    def setup_accounting(self) -> str:
+        script = build_accounting(self.cfg)
+        if not script:
+            return super().setup_accounting()
+        p = subprocess.run(["nft", "-f", "-"], input=script, capture_output=True, text=True, timeout=20)
+        return "" if p.returncode == 0 else f"No se pudieron crear los contadores: {p.stderr.strip()[:300]}"
+
+    def usage(self) -> list[dict]:
+        if not self.cfg.lan_if:
+            return []
+
+        def read(name):
+            p = subprocess.run(["nft", "-j", "list", "set", "inet", ACCT_TABLE, name], capture_output=True,
+                               text=True, timeout=10)
+            return parse_set_counters(p.stdout) if p.returncode == 0 else {}
+
+        n = subprocess.run(["ip", "-j", "neigh", "show", "dev", self.cfg.lan_if], capture_output=True, text=True,
+                           timeout=10)
+        return merge_usage(read("up4"), read("down4"), parse_neigh(n.stdout if n.returncode == 0 else ""))
 
 
 BACKENDS = {"nftables": NftablesBackend, "simulacion": DryRunBackend}

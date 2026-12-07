@@ -533,6 +533,9 @@ class GatewayPage(Page):
         self.backend = QComboBox()
         for k, text in (("router", "Router (guiado: lo aplicas tú en su panel)"),
                         ("openwrt", "OpenWrt por ubus (experimental, sin probar en un router real)"),
+                        ("fritzbox", "Fritz!Box por TR-064 (experimental, sin probar en un router real)"),
+                        ("mikrotik", "MikroTik por API REST (experimental, sin probar en un router real)"),
+                        ("unifi", "UniFi Network (experimental, sin probar en un aparato real)"),
                         ("gateway", "WifiQuién Gateway")):
             self.backend.addItem(t(text), k)
         self.backend.currentIndexChanged.connect(self._backend_changed)
@@ -555,15 +558,34 @@ class GatewayPage(Page):
         self.gw_status = label("", "muted", wrap=True, selectable=True)
         self.c_gw.add(self.gw_status)
         self.lay.addWidget(self.c_gw)
-        self.c_ow = Card(t("OpenWrt"), t("Usuario con permisos de uci en rpcd. La contraseña se guarda cifrada "
-                                         "(DPAPI) y nunca en texto plano."))
+        self.c_ow = Card(t("Router con API"), t("Usuario del router para WifiQuién. La contraseña se guarda cifrada "
+                                                "(DPAPI) y nunca en texto plano."))
         form = QFormLayout()
         self.ow_user = QLineEdit()
         self.ow_pass = QLineEdit()
         self.ow_pass.setEchoMode(QLineEdit.Password)
+        self.ow_pass.setPlaceholderText(t("(sin cambios)"))
+        self.api_url = QLineEdit()
+        self.api_url.setPlaceholderText("https://192.168.1.1")
+        self.api_site = QLineEdit("default")
+        self.api_https = QCheckBox(t("Usar HTTPS"))
+        self.api_https.setChecked(True)
+        self.api_insecure = QCheckBox(t("Certificado propio (no verificar su identidad; solo en tu red local)"))
+        self.api_unifi_os = QCheckBox(t("Consola UniFi OS (UDM, Cloud Key Gen2…)"))
+        self.api_unifi_os.setChecked(True)
         form.addRow(t("Usuario"), self.ow_user)
         form.addRow(t("Contraseña"), self.ow_pass)
+        self.r_url = (t("Dirección de la controladora"), self.api_url)
+        self.r_site = (t("Sitio"), self.api_site)
+        form.addRow(*self.r_url)
+        form.addRow(*self.r_site)
+        form.addRow(self.api_https)
+        form.addRow(self.api_insecure)
+        form.addRow(self.api_unifi_os)
+        self.api_form = form
+        self.api_help = label("", "muted", wrap=True)
         self.c_ow.add(form)
+        self.c_ow.add(self.api_help)
         row = QHBoxLayout()
         row.addWidget(button(t("Guardar y probar"), "primary", self.save_openwrt))
         row.addStretch()
@@ -624,16 +646,32 @@ class GatewayPage(Page):
         if not self.main.local:
             return
         net = _net(self.main)
-        self.main.store.set_network_profile(net, control_backend="openwrt")
-        self.main.store.set_setting(f"openwrt_user:{net}", self.ow_user.text().strip())
+        backend = self.backend.currentData()
+        if backend not in ("openwrt", "fritzbox", "mikrotik", "unifi"):
+            return
+        if backend == "unifi" and self.api_url.text().strip():
+            from wifiquien import gateway_client
+
+            try:
+                gateway_client.validate_url(self.api_url.text())
+            except ValueError as exc:
+                QMessageBox.warning(self, APP_NAME, str(exc))
+                return
+        self.main.store.set_network_profile(net, control_backend=backend)
+        self.main.store.set_setting(f"{backend}_user:{net}", self.ow_user.text().strip())
         if self.ow_pass.text():
-            self.main.store.set_setting(f"openwrt_pass:{net}", secret.protect(self.ow_pass.text()))
+            self.main.store.set_setting(f"{backend}_pass:{net}", secret.protect(self.ow_pass.text()))
             self.ow_pass.clear()
+        self.main.store.set_setting(f"{backend}_opts:{net}", json.dumps({
+            "url": self.api_url.text().strip(), "site": self.api_site.text().strip() or "default",
+            "https": self.api_https.isChecked(), "insecure_tls": self.api_insecure.isChecked(),
+            "unifi_os": self.api_unifi_os.isChecked()}))
         adapter = self.main.router_adapter()
         self.ow_status.setText(t("Probando…"))
 
         def job():
-            adapter.login()
+            if hasattr(adapter, "login"):
+                adapter.login()
             return len(adapter.blocked())
 
         run_in_thread(self, job, on_done=lambda n: self.ow_status.setText(
@@ -660,13 +698,28 @@ class GatewayPage(Page):
         self.backend.setCurrentIndex(max(0, self.backend.findData(backend)))
         self._loading = False
         self.c_gw.setVisible(backend == "gateway")
-        self.c_ow.setVisible(backend == "openwrt")
+        api = backend in ("openwrt", "fritzbox", "mikrotik", "unifi")
+        self.c_ow.setVisible(api)
+        if api:
+            self.c_ow.title_label.setText(self.backend.currentText().split(" (")[0])
+            for (lbl, w), on in ((self.r_url, backend == "unifi"), (self.r_site, backend == "unifi")):
+                self.api_form.setRowVisible(w, on)
+            self.api_form.setRowVisible(self.api_https, backend == "mikrotik")
+            self.api_form.setRowVisible(self.api_insecure, backend in ("mikrotik", "unifi"))
+            self.api_form.setRowVisible(self.api_unifi_os, backend == "unifi")
+            self.api_help.setText("\n".join(t(n) for n in self.main.router_adapter().guide().notes))
         self.c_dns.setVisible(backend == "gateway")
         if prof and prof["gateway_url"]:
             self.gw_url.setText(prof["gateway_url"])
         net = _net(self.main)
-        if net:
-            self.ow_user.setText(self.main.store.get_setting(f"openwrt_user:{net}", ""))
+        if net and api:
+            user, _pwd, opts = self.main.router_credentials(backend)
+            self.ow_user.setText(user)
+            self.api_url.setText(opts.get("url", ""))
+            self.api_site.setText(opts.get("site", "default"))
+            self.api_https.setChecked(opts.get("https", True))
+            self.api_insecure.setChecked(opts.get("insecure_tls", False))
+            self.api_unifi_os.setChecked(opts.get("unifi_os", True))
         st = self.main.gateway_status
         if backend == "gateway":
             if st is None:
@@ -979,7 +1032,11 @@ class PrivacyPage(Page):
             "• " + t("Actualizar la base de fabricantes: descarga la lista pública del IEEE."),
             "• " + t("Prueba activa / DNS: pings y consultas DNS a los destinos que elijas."),
             "• " + t("MQTT / Home Assistant: solo al servidor que configures tú."),
-            "• " + t("Gateway / OpenWrt: solo a la dirección de tu red local que configures."),
+            "• " + t("Gateway / router con API (OpenWrt, Fritz!Box, MikroTik, UniFi): solo a la dirección de tu "
+                     "red local que configures."),
+            "• " + t("Asistente IA (opcional, desactivado): el resumen anónimo que tú revisas, a api.anthropic.com, "
+                     "solo al pulsar «Enviar»."),
+            "• " + t("Aviso de nuevas versiones (opcional, desactivado): api.github.com, como mucho una vez al día."),
         ]), wrap=True))
         self.lay.addWidget(c)
         c = Card(t("Retención de datos"), t("Pasado el detalle, las métricas se resumen por horas; pasado el "
@@ -1029,7 +1086,7 @@ class PrivacyPage(Page):
         for table in st.table_counts():
             if table == "settings":
                 rows = [dict(r) for r in st.conn.execute("SELECT * FROM settings")
-                        if not str(r["key"]).startswith(("gateway_token", "openwrt_pass", "mqtt_pass"))]
+                        if not _is_secret_key(str(r["key"]))]
             else:
                 rows = [dict(r) for r in st.conn.execute(f"SELECT * FROM {table}")]
             data["tables"][table] = rows
@@ -1043,6 +1100,12 @@ class PrivacyPage(Page):
         for r, (k, v) in enumerate(sorted(counts.items())):
             self.counts.setItem(r, 0, colored_item(k))
             self.counts.setItem(r, 1, colored_item(str(v), sort_key=v))
+
+
+def _is_secret_key(key: str) -> bool:
+    """Ajustes que guardan contraseñas, tokens o claves (no se exportan nunca)."""
+    k = key.split(":", 1)[0]
+    return k.endswith(("_pass", "_token", "_key")) or k in ("gateway_token", "assistant_key")
 
 
 # =========================================================================== preferencias
@@ -1074,13 +1137,42 @@ class PreferencesPage(Page):
         tb.setMinimumHeight(300)
         c.add(tb)
         self.lay.addWidget(c)
+        c = Card(t("Nuevas versiones"), t("Opcional. Consulta en GitHub, como mucho una vez al día, si hay una "
+                                          "versión más nueva. Solo avisa y te da el enlace: no descarga nada."))
+        self.upd = QCheckBox(t("Avisarme de nuevas versiones"))
+        self.upd.setChecked(main.store.get_setting("update_check", "0") == "1")
+        self.upd.toggled.connect(lambda v: main.store.set_setting("update_check", "1" if v else "0"))
+        c.add(self.upd)
+        row = QHBoxLayout()
+        row.addWidget(button(t("Comprobar ahora"), None, self.check_updates))
+        self.upd_lbl = label("", wrap=True)
+        row.addWidget(self.upd_lbl, 1)
+        c.add(row)
+        self.lay.addWidget(c)
         c = Card(t("En preparación (aún no disponible)"))
         c.add(label("\n".join("• " + t(x) for x in [
-            "Mapa 3D de la red.", "Asistente con IA (con consentimiento explícito antes de enviar nada fuera).",
-            "Bottleneck Finder avanzado (cable, repetidores, gateway).", "Optimizador del wifi (canales y bandas).",
+            "Mapa 3D de la red.", "Bottleneck Finder avanzado (cable, repetidores, gateway).",
             "Varias ubicaciones a la vez (multi-sitio)."]), wrap=True))
         self.lay.addWidget(c)
         self.lay.addStretch()
+
+    def check_updates(self) -> None:
+        from wifiquien import updates
+
+        self.upd_lbl.setText(t("Comprobando…"))
+        run_in_thread(self, updates.check, on_done=self._upd_done,
+                      on_fail=lambda m: self.upd_lbl.setText(f"{t('No se pudo comprobar')}: {m}"))
+
+    def _upd_done(self, info) -> None:
+        from html import escape
+
+        self.main.store.set_setting("update_last", datetime.now().isoformat(timespec="seconds"))
+        if info.newer:
+            self.upd_lbl.setOpenExternalLinks(True)
+            self.upd_lbl.setText(f"{t('Hay una versión nueva')}: {escape(info.latest)} — "
+                                 f"<a href='{escape(info.url)}'>{t('ver en GitHub')}</a>")
+        else:
+            self.upd_lbl.setText(f"{t('Tienes la última versión')} ({__version__}).")
 
     def save(self) -> None:
         self.main.store.set_setting("dashboard_widgets", ",".join(k for k, cb in self.cbs.items() if cb.isChecked()))

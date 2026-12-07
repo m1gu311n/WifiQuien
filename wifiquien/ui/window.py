@@ -42,6 +42,7 @@ from wifiquien.ui.pages_pro import (
     AnomalyPage, DeviceIntelPage, GatewayPage, InstallDiagPage, NetworksPage, OverviewPage, PerformancePage,
     PreferencesPage, PrivacyPage, ReportsPage, RulesPage, SchedulesPage,
 )
+from wifiquien.ui.pages_v07 import AssistantPage, WifiOptimizerPage
 
 ICON_FILE = Path(__file__).resolve().parent.parent / "data" / "wifiquien.png"
 
@@ -64,6 +65,7 @@ NAV = [
     ("reports", "history", "Network Reports"),
     ("connection", "speed", "Velocidad y cortes"),
     ("wifi", "wifi", "Calidad del wifi"),
+    ("optimizer", "wifi", "Optimizador y cobertura"),
     ("section", "SEGURIDAD"),
     ("audit", "audit", "Auditoría"),
     ("intrusion", "intrusion", "Detector de intrusos"),
@@ -78,6 +80,7 @@ NAV = [
     ("settings", "settings", "Configuración"),
     ("privacy", "lock", "Privacidad"),
     ("preferences", "settings", "Preferencias"),
+    ("assistant", "learn", "Asistente IA"),
     ("diagnostics", "audit", "Diagnóstico"),
     ("learn", "learn", "Aprender"),
 ]
@@ -133,6 +136,9 @@ class MainWindow(QMainWindow):
         self.gateway_error: str | None = None
         self._gateway_busy = False
         self._last_retention = None
+        self.gateway_usage_live: dict[str, tuple[float, float]] = {}   # MAC -> (bajada, subida) en bit/s
+        self._gw_usage_prev: tuple[float, dict] | None = None
+        self._usage_busy = False
         self._load_router_cache()
         theme.apply(QApplication.instance(), self.store.get_setting("theme", "claro"))
 
@@ -189,6 +195,7 @@ class MainWindow(QMainWindow):
             "device_intel": DeviceIntelPage(self), "anomalies": AnomalyPage(self), "reports": ReportsPage(self),
             "gateway": GatewayPage(self), "rules": RulesPage(self), "schedules": SchedulesPage(self),
             "privacy": PrivacyPage(self), "preferences": PreferencesPage(self), "diagnostics": InstallDiagPage(self),
+            "optimizer": WifiOptimizerPage(self), "assistant": AssistantPage(self),
         }
         for key, page in self.pages.items():
             if key not in EMBEDDED:
@@ -716,15 +723,39 @@ class MainWindow(QMainWindow):
             client = self._gateway_client(prof["gateway_url"], net)
             if client is not None:
                 return routers.GatewayAdapter(env, client, self.gateway_status)
-        if backend == "openwrt":
-            user = self.store.get_setting(f"openwrt_user:{net}", "")
-            enc = self.store.get_setting(f"openwrt_pass:{net}", "")
-            try:
-                pwd = secret.unprotect(enc) if enc else ""
-            except Exception:  # noqa: BLE001
-                pwd = ""
-            return routers.OpenWrtAdapter(env, user, pwd)
+        if backend in ("openwrt", "fritzbox", "mikrotik", "unifi"):
+            user, pwd, opts = self.router_credentials(backend)
+            if backend == "openwrt":
+                return routers.OpenWrtAdapter(env, user, pwd)
+            from wifiquien import router_apis
+
+            if backend == "fritzbox":
+                ad = router_apis.FritzBoxAdapter(env, user, pwd)
+                ad.candidates = ({r["mac"] for r in self.store.access_rules(net)} |
+                                 {r["mac"] for r in self.store.schedules(net)})
+                return ad
+            if backend == "mikrotik":
+                return router_apis.MikroTikAdapter(env, user, pwd, https=opts.get("https", True),
+                                                   insecure_tls=opts.get("insecure_tls", False))
+            return router_apis.UniFiAdapter(env, opts.get("url", ""), user, pwd, opts.get("site", "default"),
+                                            unifi_os=opts.get("unifi_os", True),
+                                            insecure_tls=opts.get("insecure_tls", False))
         return routers.adapter_for(env)
+
+    def router_credentials(self, backend: str) -> tuple[str, str, dict]:
+        """Usuario, contraseña (descifrada con DPAPI) y opciones del router con API de esta red."""
+        net = str(self.local.network) if self.local else ""
+        user = self.store.get_setting(f"{backend}_user:{net}", "")
+        enc = self.store.get_setting(f"{backend}_pass:{net}", "")
+        try:
+            pwd = secret.unprotect(enc) if enc else ""
+        except Exception:  # noqa: BLE001
+            pwd = ""
+        try:
+            opts = json.loads(self.store.get_setting(f"{backend}_opts:{net}", "{}") or "{}")
+        except ValueError:
+            opts = {}
+        return user, pwd, opts
 
     def _gateway_client(self, url: str, net: str):
         from wifiquien import gateway_client
@@ -761,6 +792,48 @@ class MainWindow(QMainWindow):
                 done()
 
         run_in_thread(self, client.status, on_done=ok, on_fail=fail)
+
+    def poll_gateway_usage(self, done=None) -> None:
+        """Lee los contadores por aparato del gateway y guarda el intervalo como métricas."""
+        st = self.gateway_status
+        adapter = self.router_adapter() if self.local else None
+        if not isinstance(adapter, routers.GatewayAdapter) or not st or not st.get("accounting") or self._usage_busy:
+            if done:
+                done()
+            return
+        self._usage_busy = True
+        net = str(self.local.network)
+
+        def ok(res):
+            import time as _time
+
+            self._usage_busy = False
+            now_t = _time.monotonic()
+            devices = res.get("devices", [])
+            if self._gw_usage_prev is not None:
+                t0, prev = self._gw_usage_prev
+                prov = AN.GatewayUsageProvider(prev, devices, now_t - t0)
+                items = prov.collect(self.store, net)
+                AN.Engine(self.store, net).record(items)
+                live = {}
+                for m in items:
+                    if m.metric in ("bajada_aparato", "subida_aparato"):
+                        cur = live.get(m.device_key, [0.0, 0.0])
+                        cur[0 if m.metric == "bajada_aparato" else 1] = m.value
+                        live[m.device_key] = cur
+                self.gateway_usage_live = {k: (v[0], v[1]) for k, v in live.items()}
+            self._gw_usage_prev = (now_t, {d["ip"]: d for d in devices if d.get("ip")})
+            if self.stack.currentWidget() is self.pages["traffic"]:
+                self.pages["traffic"].refresh()
+            if done:
+                done()
+
+        def fail(_msg):
+            self._usage_busy = False
+            if done:
+                done()
+
+        run_in_thread(self, adapter.client.usage, on_done=ok, on_fail=fail)
 
     def _verify_adapter(self):
         if self.lab_mode or not self.local:
@@ -807,6 +880,28 @@ class MainWindow(QMainWindow):
                     raised.append(al)
         return raised
 
+    def _maybe_check_updates(self) -> None:
+        """Aviso de versiones: solo si el usuario lo activó, y como mucho una vez al día."""
+        from wifiquien import updates
+
+        if self.store.get_setting("update_check", "0") != "1" or getattr(self, "_upd_busy", False):
+            return
+        if not updates.due(self.store.get_setting("update_last", "") or None):
+            return
+        self._upd_busy = True
+        self.store.set_setting("update_last", datetime.now().isoformat(timespec="seconds"))
+
+        def done(info):
+            self._upd_busy = False
+            if info.newer and self.store.get_setting("update_notified", "") != info.latest:
+                self.store.set_setting("update_notified", info.latest)
+                self.notify(APP_NAME, f"{t('Hay una versión nueva')}: {info.latest}. {t('Mira Preferencias.')}")
+
+        def fail(_m):
+            self._upd_busy = False
+
+        run_in_thread(self, updates.check, on_done=done, on_fail=fail)
+
     def run_admin_tick(self) -> None:
         """Cada minuto: horarios y bloqueos temporales; cada hora, informes programados; cada día, limpieza."""
         if not self.local or self.lab_mode:
@@ -836,9 +931,12 @@ class MainWindow(QMainWindow):
                         self.notify(APP_NAME, f"{t('Informe generado')}: {paths[0].name}")
                     except Exception as exc:  # noqa: BLE001
                         self.notify(APP_NAME, f"{t('No se pudo generar el informe')}: {exc}", warning=True)
+        self._maybe_check_updates()
         prof = self.store.network_profile(net)
-        if prof and prof["control_backend"] == "gateway" and now.minute % 5 == 0:
-            self.refresh_gateway_status()
+        if prof and prof["control_backend"] == "gateway":
+            if now.minute % 5 == 0:
+                self.refresh_gateway_status()
+            self.poll_gateway_usage()
         for key in ("rules", "schedules"):
             if self.stack.currentWidget() is self.pages[key]:
                 self.pages[key].refresh()

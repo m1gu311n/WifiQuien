@@ -51,7 +51,7 @@ jobs:
           if (Test-Path dist/signed/WifiQuien.exe) { Copy-Item dist/signed/WifiQuien.exe dist/WifiQuien.exe -Force }
           Copy-Item dist/WifiQuien.exe out/
           choco install innosetup --no-progress -y
-          powershell -ExecutionPolicy Bypass -File packaginguild_installer.ps1
+          powershell -ExecutionPolicy Bypass -File packaging/build_installer.ps1
           Copy-Item dist/WifiQuien-*-instalador.exe out/
           Get-ChildItem out/*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $($_.Name)" } |
             Out-File -Encoding ascii out/SHA256SUMS.txt
