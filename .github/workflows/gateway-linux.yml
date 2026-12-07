@@ -5,7 +5,7 @@ name: Gateway en Linux
 
 on:
   push:
-    branches: [main]
+    branches: [main, "prueba/**"]
     paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
   pull_request:
     paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
