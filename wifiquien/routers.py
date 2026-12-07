@@ -9,7 +9,7 @@ mecanismo estándar o documentado y se ha comprobado que funciona:
 - DISCOVERY lista de clientes del router (ningún adaptador la tiene aún: se usa el escaneo ARP propio);
 - ACCESS    bloquear/desbloquear aparatos desde WifiQuién.
 
-ACCESS no la declara ningún adaptador todavía: ni ZTE (FXXXX incluido) ni las demás marcas
+ACCESS no la declara ningún adaptador todavía: ni ZTE ni las demás marcas
 publican una API para ello. Los paneles web de los routers no están documentados, cambian con
 cada firmware y exigen la contraseña de administrador; automatizarlos sería inventar una API.
 En su lugar, cada adaptador da una guía para hacerlo en el panel o en la app de la operadora, y
@@ -161,7 +161,7 @@ class ZteAdapter(RouterAdapter):
         g = super().guide(action)
         g.steps[2] = ("En routers ZTE suele estar en «Red» (Network) → «WLAN» → «Control de acceso» / «Filtrado "
                       "MAC» (Access Control List). El nombre exacto cambia según el modelo y el firmware.")
-        g.notes.insert(0, "No hay documentación pública del ZTE FXXXX sobre filtrado MAC: puede que tu operadora "
+        g.notes.insert(0, "No hay documentación pública de los ZTE de operadora sobre filtrado MAC: puede que tu operadora "
                           "lo haya ocultado. En ese caso, usa la app de la operadora o cambia la contraseña del wifi.")
         return g
 

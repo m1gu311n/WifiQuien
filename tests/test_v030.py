@@ -100,18 +100,18 @@ class DnsTests(unittest.TestCase):
 
 
 UPNP_DESC = """<?xml version="1.0"?><root><device><deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType>
-<friendlyName>UPNP IGD</friendlyName><manufacturer>ZTE</manufacturer><modelName>FXXXX</modelName>
+<friendlyName>UPNP IGD</friendlyName><manufacturer>ZTE</manufacturer><modelName>F680</modelName>
 <modelNumber>V1.0</modelNumber></device></root>"""
 
 
 class RouterInfoTests(unittest.TestCase):
     def test_parse(self):
         info = router_info.parse_description(UPNP_DESC)
-        self.assertEqual(info.summary, "ZTE FXXXX V1.0")
-        self.assertIn("FXXXX", router_info.advice(info))
+        self.assertEqual(info.summary, "ZTE F680 V1.0")
+        self.assertIn("F680", router_info.advice(info))
 
     def test_title_and_fallbacks(self):
-        self.assertEqual(router_info.parse_title("<html><title> FXXXX &amp; co </title></html>"), "FXXXX & co")
+        self.assertEqual(router_info.parse_title("<html><title> F680 &amp; co </title></html>"), "F680 & co")
         self.assertEqual(router_info.RouterInfo(panel_title="Livebox").summary, "Livebox")
         self.assertIn("pegatina", router_info.advice(router_info.RouterInfo()))
         self.assertEqual(router_info.RouterInfo(manufacturer="ZTE", model_name="ZTE F680").summary, "ZTE F680")
@@ -297,10 +297,10 @@ class ReportV3Tests(unittest.TestCase):
         s.record_scan(NET, [Device("192.168.1.5", "AA:BB:CC:00:00:05", vendor="Intel")])
         devs = s.devices(NET)
         html = report.build(NET, devs, dhcp=("ok", "Solo un DHCP"), dns=[("ok", "DNS limpio")],
-                            router=router_info.RouterInfo(manufacturer="ZTE", model_name="FXXXX"),
+                            router=router_info.RouterInfo(manufacturer="ZTE", model_name="F680"),
                             latency=(1.2, 8.5, 40), ipv6=ipv6.Ipv6Info(own=["fe80::1"]), upnp=[],
                             student="Lucía")
-        for text in ("Solo un DHCP", "DNS limpio", "ZTE FXXXX", "8.5", "IPv6", "Lucía"):
+        for text in ("Solo un DHCP", "DNS limpio", "ZTE F680", "8.5", "IPv6", "Lucía"):
             self.assertIn(text, html)
         s.close()
 

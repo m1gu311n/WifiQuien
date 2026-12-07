@@ -14,13 +14,13 @@ la red real; las de interfaz se ejecutan sin pantalla y las del gateway usan el 
    - control de acceso: solo guiado;
    - routers: ningún adaptador con API.
 
-   También la búsqueda de una API del ZTE FXXXX. No hay documentación pública, así que sigue en modo guiado.
+   También la búsqueda de una API para los routers ZTE de operadora. No hay documentación pública, así que sigue en modo guiado.
 2. **Implementado:** la versión recuperable (commit local `fb9137c`) y el plan de evolución.
 3. **Archivos:** ninguno de código.
 4. **Funciona:** la 0.5.0 completa (155 pruebas).
 5. **Pruebas:** la batería completa: OK.
 6. **Errores:** ninguno nuevo.
-7. **Limitaciones:** el router de casa (ZTE de operadora) no permite control automático.
+7. **Limitaciones:** los routers ZTE de operadora no permiten control automático.
 8. **Pendiente:** nada de esta fase.
 
 ## Fase 2. Arquitectura común: Analytics Engine
@@ -160,7 +160,7 @@ la red real; las de interfaz se ejecutan sin pantalla y las del gateway usan el 
    - un error HTTP sin cerrar en el cliente.
 7. **Limitaciones (importantes):**
    - **no se ha probado en un Linux real con nftables ni en un router OpenWrt real**;
-   - el ZTE FXXXX sigue solo guiado;
+   - los ZTE de operadora siguen solo en modo guiado;
    - una MAC aleatoria escapa a las reglas por MAC;
    - el filtro DNS no afecta a quien use otro DNS o DNS cifrado;
    - el límite de velocidad es una vigilancia simple.

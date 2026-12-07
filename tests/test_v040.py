@@ -261,7 +261,7 @@ class TestAudit(unittest.TestCase):
 
 class TestRouters(unittest.TestCase):
     def test_adapter_selection_and_capabilities(self):
-        env = routers.Environment("192.168.1.1", "ZTE", "FXXXX", upnp_info=True, wan_counters=True, reachable=True)
+        env = routers.Environment("192.168.1.1", "ZTE", "F680", upnp_info=True, wan_counters=True, reachable=True)
         ad = routers.adapter_for(env)
         self.assertIsInstance(ad, routers.ZteAdapter)
         self.assertEqual(ad.capabilities(), {routers.INFO, routers.STATS, routers.STATUS})

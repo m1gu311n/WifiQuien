@@ -10,7 +10,7 @@ Dos fuentes, cada una con su significado (la interfaz nunca las mezcla):
   de /proc/net/dev.
 
 Lo que NO se mide: el consumo individual de otros aparatos. Para eso haría falta que el router
-lo ofreciera por una interfaz estándar (el ZTE FXXXX no lo hace por UPnP) o capturar el tráfico
+lo ofreciera por una interfaz estándar (los ZTE de operadora probados no lo hacen por UPnP) o capturar el tráfico
 ajeno, que WifiQuién no hace. La interfaz lo explica en lugar de inventar cifras.
 """
 

@@ -148,9 +148,9 @@ añadir una fuente es añadir un proveedor. Sobre el motor:
 `routers.py` define `RouterAdapter` y una subclase por marca. Cada adaptador **declara solo capacidades
 comprobadas**:
 
-| Capacidad | Cómo se obtiene | ZTE FXXXX (probado) |
+| Capacidad | Cómo se obtiene | Router ZTE de operadora (probado) |
 | --- | --- | --- |
-| Información (modelo) | Descripción UPnP estándar | Sí: «ZTE FXXXX V1.0» |
+| Información (modelo) | Descripción UPnP estándar | Sí: fabricante y modelo |
 | Consumo total de Internet | UPnP `WANCommonInterfaceConfig` (GetTotalBytesReceived/Sent) | Sí |
 | Estado de la conexión | ping al router | Sí |
 | Lista de clientes del router | — | No (se usa el escaneo ARP propio) |

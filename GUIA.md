@@ -424,7 +424,7 @@ Aquí eliges **cómo controla WifiQuién los aparatos de esta red**.
 
 | Método | Qué puede hacer | Notas |
 | --- | --- | --- |
-| **Router (guiado)** | Bloqueo de wifi a mano en el panel, con verificación | Tu ZTE FXXXX está aquí: no tiene API pública |
+| **Router (guiado)** | Bloqueo de wifi a mano en el panel, con verificación | Los routers de operadora (ZTE y similares) están aquí: no tienen API pública |
 | **OpenWrt** | Sin Internet y pausa, automático | Experimental: hecho con la API oficial (ubus), sin probar en un router real |
 | **WifiQuién Gateway** | Sin Internet, sin red, pausa, límite de velocidad, filtro DNS y horarios que se cumplen aunque la app esté cerrada | Ver [apartado 10](#10-wifiquién-gateway) |
 
@@ -641,7 +641,7 @@ py -m wifiquien --help        # todas las órdenes
 4. Si es del proveedor, genera el **expediente para la operadora** (Velocidad y cortes) y llámales con las fechas.
 
 **«Quiero que la tablet de los niños no tenga Internet por la noche»**
-- Con tu router ZTE (guiado): crea un horario en **Bloqueos programados** con ámbito «Sin wifi». WifiQuién te
+- Con un router guiado (por ejemplo, un ZTE de operadora): crea un horario en **Bloqueos programados** con ámbito «Sin wifi». WifiQuién te
   avisará para bloquearla y desbloquearla en el panel del router.
 - Para que sea automático y se cumpla con la app cerrada, hace falta **WifiQuién Gateway** (u OpenWrt).
 
