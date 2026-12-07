@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.6.0
+# Guía de WifiQuién 0.7.0
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -332,6 +332,23 @@ En macOS no está disponible.
 
 ---
 
+### Optimizador y cobertura
+
+Novedad de la 0.7.0. Tres herramientas que usan solo lo que mide la tarjeta wifi de este equipo:
+
+- **Canal recomendado.** Para 2,4 GHz (canales 1, 6 y 11, los únicos que no se pisan) y 5 GHz, calcula la ocupación
+  de cada canal con las redes vecinas que se ven (las que se oyen fuerte pesan más; en 2,4 GHz también cuentan las
+  solapadas). Si tu canal está bastante más ocupado que el mejor, te dice cuál poner. Los canales DFS de 5 GHz
+  (52–144) solo se proponen si marcas la casilla: pueden tardar en arrancar o cambiar solos por los radares.
+  Tus propios puntos de acceso (los que tienen tu mismo nombre de red) no cuentan como vecinos.
+- **Antes y después.** Pulsa «Guardar “antes”», cambia el canal (o mueve el router) y luego «Medir “después” y
+  comparar». Compara canal, señal, velocidad de enlace, latencia al router y ocupación, todo medido.
+- **Mapa de cobertura por habitaciones.** Ve con el portátil a cada sitio, escribe su nombre («Salón», «Dormitorio»)
+  y pulsa «Medir aquí». La tabla ordena los sitios de peor a mejor señal y marca la cobertura como buena (70 % o
+  más), justa (45–69 %) o débil (menos de 45 %), con un consejo si alguna es débil.
+
+WifiQuién **no cambia el canal del router** (no hay una forma estándar de hacerlo): tú lo cambias en su panel.
+
 ## 6. Seguridad
 
 ### Auditoría
@@ -530,6 +547,22 @@ Los horarios se guardan en la base de datos y siguen ahí al cerrar la app.
 - **En preparación:** mapa 3D, asistente con IA (con consentimiento antes de enviar nada), Bottleneck Finder
   avanzado, optimizador del wifi y multi-sitio. Son solo informativos: aún no existen.
 
+### Asistente IA
+
+Opcional y **desactivado por defecto** (0.7.0). Explica el diagnóstico de tu red en lenguaje sencillo usando la API
+de Claude (Anthropic) con **tu propia clave**.
+
+1. Instala el paquete opcional: `pip install "wifiquien[ia]"` (o `pip install anthropic`). El `.exe` no lo incluye.
+2. Crea una clave en console.anthropic.com (el uso se factura en tu cuenta) y guárdala: se cifra con DPAPI.
+3. Marca «Activar el asistente».
+4. Pulsa «Preparar resumen anónimo» y **lee el texto**: es exactamente lo que se enviaría. Solo lleva números y
+   categorías (latencias, pérdida, señal, canal, número de aparatos, hechos e hipótesis del diagnóstico). Se quitan
+   MACs, IPs, el nombre de tu red y de las vecinas, y los nombres de aparatos y personas.
+5. Si te parece bien, pulsa «Enviar este texto» y confirma.
+
+La respuesta es una explicación generada por IA, no una medida: puede equivocarse. Nada sale del equipo sin los
+pasos 3 y 5.
+
 ### Diagnóstico
 
 Estado de la instalación:
@@ -605,6 +638,31 @@ Después, en WifiQuién: **Administración → Gateway → WifiQuién Gateway**,
 - No lo abras nunca hacia Internet: la API va por HTTP en la red local.
 
 ---
+
+### Consumo por aparato y panel web (0.7.0)
+
+Si arrancas el gateway con `--lan-if`, crea una tabla aparte (`inet wifiquien_acct`) que cuenta los bytes que sube
+y baja cada IP de la LAN; la IP se traduce a MAC con la tabla de vecinos del gateway. WifiQuién lo lee cada minuto
+y lo enseña en **Traffic Intelligence → Consumo por aparato** (velocidad «ahora» y total de 24 h). Solo cuenta lo
+que pasa por el gateway; el tráfico entre dos aparatos de la misma red no pasa por él.
+
+El gateway sirve además un **panel web** para el móvil en `http://<IP del gateway>:8787/`. Escribe el token
+(`python -m wifiquien_gateway token`) y verás el estado, el consumo, las reglas (con «Verificado» si están cargadas
+en nftables) y los horarios, y podrás pausar o bloquear. La página no contiene datos ni el token; el token se
+guarda solo mientras la pestaña está abierta. Como la API, no usa HTTPS: úsalo solo dentro de tu red.
+
+### Routers con API: Fritz!Box, MikroTik y UniFi (0.7.0, experimentales)
+
+En **Administración → Gateway**, elige el método de control de la red:
+
+| Router | Cómo controla WifiQuién | Ámbito |
+|---|---|---|
+| Fritz!Box | TR-064 (`X_AVM-DE_HostFilter`), usuario del Fritz!Box con TR-064 activado | Sin Internet / pausa |
+| MikroTik (RouterOS 7.1+) | API REST: regla `drop` en `/ip/firewall/filter` con comentario `wifiquien:<MAC>` | Sin Internet / pausa |
+| UniFi Network | API de la controladora: `block-sta` / `unblock-sta` | Sin wifi (no afecta a un cable) |
+
+Los tres siguen la documentación oficial y se han probado con respuestas simuladas, **no en un aparato real**: la
+app lo avisa. La contraseña se guarda cifrada con DPAPI. La verificación lee el estado en el propio router.
 
 ## 11. Línea de órdenes
 

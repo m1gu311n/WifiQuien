@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wifiquien"
-version = "0.6.0"
+version = "0.7.0"
 description = "Escáner de red local que te dice quién está en tu wifi, en español claro."
 readme = "README.md"
 license = { text = "MIT" }
@@ -13,6 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.6"]
+ia = ["anthropic>=1.0"]       # asistente IA opcional (desactivado por defecto)
 
 [project.scripts]
 wifiquien = "wifiquien.cli:main"

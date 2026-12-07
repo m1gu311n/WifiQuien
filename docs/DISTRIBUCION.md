@@ -12,6 +12,11 @@
 
 La prueba de la interfaz se ejecuta sin pantalla (`QT_QPA_PLATFORM=offscreen`). Ninguna prueba toca la red real.
 
+`.github/workflows/gateway-linux.yml` prueba el **WifiQuién Gateway en Linux real** cada vez que cambia el gateway:
+crea tres *network namespaces* (cliente, gateway e «Internet») dentro de la máquina de GitHub, arranca el gateway
+con nftables y comprueba con tráfico real (ping e iperf3) bloqueos, límite de velocidad, pausa temporal y
+contadores por aparato. El resultado sale en el resumen de la ejecución. Todo queda dentro de la máquina virtual.
+
 ## Publicar una versión
 
 `.github/workflows/release.yml` se lanza al subir una etiqueta:
@@ -58,7 +63,7 @@ certificado gane reputación.
 Plantillas en `packaging/winget/` (esquema 1.6.0). Para publicar en el repositorio oficial de winget:
 
 1. Publica la versión en GitHub (mejor con el instalador firmado).
-2. Rellena en las plantillas la URL del instalador y su SHA256 (está en `SHA256SUMS.txt`) y cambia `<usuario>`.
+2. Rellena en las plantillas la URL del instalador y su SHA256 (está en `SHA256SUMS.txt`).
 3. Valida con `winget validate --manifest packaging\winget` y prueba con
    `winget install --manifest packaging\winget`.
 4. Envía los tres archivos como *pull request* a `microsoft/winget-pkgs` en

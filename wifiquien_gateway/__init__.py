@@ -3,4 +3,4 @@
 Ver README.md de esta carpeta. Solo puede controlar el tráfico que lo atraviesa.
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

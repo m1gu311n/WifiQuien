@@ -73,6 +73,22 @@ Limitaciones honestas:
 - Probado con el backend de **simulación** (`--backend simulacion`) en pruebas automáticas. **No se ha probado
   todavía en un equipo Linux real con nftables.**
 
+## Consumo por aparato y panel web (0.7.0)
+
+Con `--lan-if` el gateway crea la tabla `inet wifiquien_acct` (no se borra al reaplicar reglas) con contadores por
+IP: subida = lo que entra por la LAN hacia fuera; bajada = lo que sale por la LAN. La IP se traduce a MAC con
+`ip neigh`. Solo cuenta el tráfico que atraviesa el gateway y que no se ha descartado.
+
+En `http://<IP>:8787/` hay un panel web para el móvil. No contiene datos: pide el token y lo guarda solo en la
+sesión del navegador. Cabeceras: CSP `default-src 'self'`, `frame-ancestors 'none'`, `nosniff`, `no-store`.
+
+## Prueba en Linux real
+
+`tests/linux/gateway_netns.sh` (lo ejecuta GitHub Actions en cada cambio del gateway) monta tres *network
+namespaces* (cliente, gateway, «Internet») y comprueba con tráfico real: bloqueo de Internet, red completa,
+reaplicar tras reiniciar, desbloqueo, límite de velocidad con iperf3, pausa que caduca sola, contadores por aparato
+y `/verify`. Sustituye a probarlo en una Raspberry Pi; no cubre wifi real ni dnsmasq.
+
 ## API
 
 Todas las rutas exigen `Authorization: Bearer <token>`. Prefijo `/api/v1`.
@@ -87,6 +103,7 @@ Todas las rutas exigen `Authorization: Bearer <token>`. Prefijo `/api/v1`.
 | `PUT /dns` | `{domains: [...]}` | número de dominios |
 | `POST /schedules` | `{mac, scope, start, end, days?, date_from?, date_to?, name?}` | horario creado |
 | `DELETE /schedules/<id>` | — | — |
+| `GET /usage` | — | `[{ip, mac, up_bytes, down_bytes}]` desde que arrancó, y `note` |
 | `GET /verify/<mac>` | — | ámbito esperado, reglas cargadas y `verified` |
 
 Los días se escriben `L,M,X,J,V,S,D` (vacío = todos). Una franja como `22:00`–`07:00` cruza la medianoche.

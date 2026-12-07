@@ -71,11 +71,13 @@ from wifiquien.i18n_en import EN_UI  # noqa: E402
 from wifiquien.i18n_en04 import EN_04  # noqa: E402
 from wifiquien.i18n_en05 import EN_05  # noqa: E402
 from wifiquien.i18n_en06 import EN_06  # noqa: E402
+from wifiquien.i18n_en07 import EN_07  # noqa: E402
 
 EN.update(EN_UI)
 EN.update(EN_04)
 EN.update(EN_05)
 EN.update(EN_06)
+EN.update(EN_07)
 
 
 from wifiquien.i18n_extra import CATALOGS, NAMES as EXTRA_NAMES  # noqa: E402

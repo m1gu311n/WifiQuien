@@ -49,9 +49,16 @@ def scrub(text: str, secrets: list[str] | None = None) -> str:
     out = _MAC.sub("[MAC]", text)
     out = _IPV4.sub("[IP]", out)
     out = _IPV6.sub("[IP]", out)
-    for s in sorted({s for s in (secrets or []) if s and len(s.strip()) >= 2}, key=len, reverse=True):
-        out = re.sub(re.escape(s.strip()), "[nombre]", out, flags=re.IGNORECASE)
+    names = {s.strip() for s in (secrets or []) if s and len(s.strip()) >= 3 and s.strip().lower() not in GENERIC}
+    for s in sorted(names, key=len, reverse=True):
+        out = re.sub(r"(?<!\w)" + re.escape(s) + r"(?!\w)", "[nombre]", out, flags=re.IGNORECASE)
     return out
+
+
+# Etiquetas que la propia app pone a los aparatos: no identifican a nadie y el resumen las necesita.
+GENERIC = {"router", "este equipo", "equipo", "wifi", "wi-fi", "red", "internet", "móvil", "movil", "portátil",
+           "portatil", "ordenador", "tele", "televisión", "impresora", "cámara", "camara", "tablet", "consola",
+           "altavoz", "desconocido", "aparato", "dns", "ping", "fuente"}
 
 
 def _f(v, unit="", nd=0):

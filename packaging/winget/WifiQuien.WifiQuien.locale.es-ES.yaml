@@ -1,10 +1,10 @@
 PackageIdentifier: WifiQuien.WifiQuien
-PackageVersion: 0.6.0
+PackageVersion: 0.7.0
 PackageLocale: es-ES
 Publisher: WifiQuien
 PackageName: WifiQuién
 License: MIT
-LicenseUrl: https://github.com/<usuario>/WifiQuien/blob/main/LICENSE
+LicenseUrl: https://github.com/m1gu311n/WifiQuien/blob/main/LICENSE
 ShortDescription: Mira quién está en tu wifi, si tu conexión va bien y si tu red es segura. En español y sin servidor.
 Tags:
   - wifi

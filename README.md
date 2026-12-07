@@ -1,4 +1,4 @@
-# WifiQuién 0.6.0 (beta)
+# WifiQuién 0.7.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -14,7 +14,9 @@ lector de capturas de Wireshark, modo profesor, integración con Home Assistant 
 La 0.6.0 lo convierte en una plataforma de analítica y gestión: motor de métricas con procedencia, Network
 Performance, Device Intelligence, detección de anomalías, diagnóstico que separa hechos de hipótesis, informes
 programados, multi-red, bloqueos con ámbito real y verificado, bloqueos programados, OpenWrt (experimental) y
-WifiQuién Gateway para control real.
+WifiQuién Gateway para control real. La 0.7.0 añade consumo por aparato y panel web en el gateway, routers
+Fritz!Box, MikroTik y UniFi (experimentales), optimizador del wifi con mapa de cobertura y un asistente con IA
+opcional que nunca envía nada sin que lo veas antes.
 Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
@@ -26,7 +28,9 @@ Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 > - la prueba de saturación (al pulsarla): datos de relleno de `speed.cloudflare.com` mientras hace ping a `1.1.1.1`;
 > - el comparador de DNS (al pulsarlo): pregunta por 5 webs conocidas a Cloudflare, Google y Quad9;
 > - la vigilancia de la IP pública, si la activas: `https://1.1.1.1/cdn-cgi/trace` como mucho cada 30 minutos;
-> - MQTT, si lo configuras: solo a tu bróker (normalmente en tu propia red).
+> - MQTT, si lo configuras: solo a tu bróker (normalmente en tu propia red);
+> - el asistente IA, si lo activas: el resumen anónimo que revisas, a `api.anthropic.com`, solo al pulsar «Enviar»;
+> - el aviso de nuevas versiones, si lo activas: `api.github.com` como mucho una vez al día.
 >
 > Cada una lo explica en pantalla antes de usarse. Nada más sale de tu ordenador.
 
@@ -115,6 +119,28 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.7.0
+
+- **Consumo por aparato** con WifiQuién Gateway: contadores de nftables por IP (traducida a MAC con la tabla de
+  vecinos del gateway). Velocidad «ahora» y total de 24 h de cada aparato en Traffic Intelligence. Solo cuenta el
+  tráfico que pasa por el gateway, y la app lo dice.
+- **Panel web del gateway** para el móvil (`http://<gateway>:8787/`): estado, consumo, bloquear o pausar, reglas
+  verificadas y horarios. La página no lleva datos ni el token; el token se escribe en el navegador y solo dura la
+  sesión.
+- **Fritz!Box (TR-064), MikroTik (RouterOS REST) y UniFi**: adaptadores hechos según la documentación oficial de
+  cada fabricante y probados con respuestas simuladas. **Experimentales**: no se han probado en un aparato real.
+- **Optimizador y cobertura**: canal más libre de cada banda (con o sin DFS), comparación «antes / después» con
+  medidas reales y **mapa de cobertura por habitaciones** («Medir aquí» en cada sitio). WifiQuién no cambia el
+  router: dice qué hacer.
+- **Asistente IA (opcional, desactivado)**: te explica el diagnóstico en lenguaje sencillo con la API de Claude y
+  **tu** clave (guardada con DPAPI). Antes de enviar ves el texto exacto, que es anónimo (sin MACs, IPs, nombres de
+  red, de aparatos ni de personas). Necesita `pip install "wifiquien[ia]"`.
+- **Aviso de nuevas versiones (opcional, desactivado)**: mira GitHub una vez al día como mucho y solo avisa.
+- **Prueba del gateway en Linux real**: un flujo de GitHub Actions monta cliente, gateway e «Internet» con network
+  namespaces y comprueba con tráfico real bloqueos, límite de velocidad, pausa temporal y contadores
+  ([tests/linux/gateway_netns.sh](tests/linux/gateway_netns.sh)).
+- Interfaz en inglés completa para las páginas de la 0.6.0 y la 0.7.0.
 
 ### Nuevo en la 0.6.0
 
@@ -326,6 +352,10 @@ wifiquien/
   schedules.py     bloqueos programados y temporales (0.6.0)
   gateway_client.py cliente de WifiQuién Gateway (0.6.0)
   editions.py      ediciones preparadas, sin pagos (0.6.0)
+  router_apis.py   Fritz!Box, MikroTik y UniFi, experimentales (0.7.0)
+  wifi_optimizer.py canal recomendado, antes/después y mapa de cobertura (0.7.0)
+  assistant.py     asistente IA opcional con resumen anónimo (0.7.0)
+  updates.py       aviso de nuevas versiones, opcional (0.7.0)
   i18n_extra.py    catalán, gallego, euskera y portugués (0.5.0)
   startup.py       abrir al iniciar Windows
   paths.py         carpeta de datos del usuario
@@ -341,7 +371,8 @@ wifiquien/
     dialogs.py       ficha de aparato y test
     window.py        ventana principal, menú lateral y bandeja
     pages_*.py       páginas (panel, red, conexión, tráfico, seguridad, aprender, ajustes)
-wifiquien_gateway/ WifiQuién Gateway para Linux (nftables, dnsmasq, API con token) (0.6.0)
+wifiquien_gateway/ WifiQuién Gateway para Linux (nftables, dnsmasq, API con token, panel web y consumo) (0.6.0+)
+tests/linux/      prueba real del gateway con network namespaces (GitHub Actions) (0.7.0)
 packaging/         .exe, instalador de Windows, paquete de Linux e icono
 ```
 

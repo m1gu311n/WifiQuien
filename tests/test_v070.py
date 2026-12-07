@@ -456,6 +456,9 @@ class TestAssistant(unittest.TestCase):
             self.assertNotIn(leak, s)
         self.assertIn("[MAC]", s)
         self.assertIn("[IP]", s)
+        # las etiquetas genéricas que pone la app no son datos personales y el resumen las necesita
+        g = assistant.scrub("Latencia al router 3 ms. Wifi de este equipo. Anabel", ["router", "Este equipo", "pc", "Ana"])
+        self.assertEqual(g, "Latencia al router 3 ms. Wifi de este equipo. Anabel")
 
     def test_summary_is_anonymous(self):
         perf = SimpleNamespace(availability_internet=99.5, latency_avg=25.0, latency_p95=60.0, jitter_avg=3.0,

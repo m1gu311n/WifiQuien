@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WifiQuién: mira quién está en tu wifi</title>
+<meta name="description" content="Escáner de la red de casa en español claro. Gratis, de código abierto, sin cuentas, sin anuncios y sin telemetría.">
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--text:#18222d;--muted:#5b6876;--accent:#0f8f87;--line:#e1e7ed}
+@media (prefers-color-scheme: dark){:root{--bg:#0f151b;--card:#17202a;--text:#e6edf3;--muted:#98a6b4;--line:#253140}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--accent)}
+.wrap{max-width:960px;margin:auto;padding:0 20px}
+header{padding:56px 0 32px}
+h1{font-size:40px;line-height:1.15;margin:0 0 12px}
+.lead{font-size:19px;color:var(--muted);max-width:640px;margin:0 0 24px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:11px 18px;border-radius:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+section{padding:28px 0}
+h2{font-size:24px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+ul.plain{padding-left:20px;margin:0}
+.note{border-left:4px solid var(--accent);padding:10px 14px;background:var(--card);border-radius:0 10px 10px 0}
+code{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+footer{padding:32px 0 48px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Mira quién está en tu wifi.</h1>
+  <p class="lead">WifiQuién escanea la red de tu casa y te explica en español claro qué aparatos hay, si tu conexión va
+  bien y qué puedes mejorar. Gratis, de código abierto, sin cuentas, sin anuncios y sin telemetría.</p>
+  <div class="btns">
+    <a class="btn" href="https://github.com/m1gu311n/WifiQuien/releases">Descargar</a>
+    <a class="btn ghost" href="https://github.com/m1gu311n/WifiQuien">Código en GitHub</a>
+    <a class="btn ghost" href="https://github.com/m1gu311n/WifiQuien/blob/main/GUIA.md">Guía</a>
+  </div>
+</header>
+
+<section>
+  <h2>Qué hace</h2>
+  <div class="grid">
+    <div class="card"><h3>Quién está conectado</h3><p>Cada aparato con su tipo y fabricante, mapa de la red y aviso cuando aparece uno nuevo.</p></div>
+    <div class="card"><h3>Cómo va tu conexión</h3><p>Latencia, cortes, pérdida, velocidad y un diagnóstico que separa lo medido de lo que solo es una hipótesis.</p></div>
+    <div class="card"><h3>Mejor wifi</h3><p>Canal más libre, comparación antes y después y mapa de cobertura por habitaciones.</p></div>
+    <div class="card"><h3>Seguridad de la red</h3><p>Auditoría del router, detector de intrusos, DHCP y DNS falsos, y alertas.</p></div>
+    <div class="card"><h3>Control real (opcional)</h3><p>Pausas y horarios con OpenWrt, Fritz!Box, MikroTik, UniFi o WifiQuién Gateway en un Linux que hace de router.</p></div>
+    <div class="card"><h3>Informes</h3><p>Diarios, semanales o mensuales, en PDF, HTML y CSV.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Tu red se queda en tu casa</h2>
+  <p class="note">Todo se guarda en tu ordenador. WifiQuién no envía datos de tu red a ningún servidor sin que lo
+  actives tú, y cada función que sale a Internet (test de velocidad, asistente IA, aviso de versiones…) lo explica
+  antes. Es una herramienta para mirar tu propia red: no echa a nadie con trucos, no prueba contraseñas y no captura
+  el tráfico de nadie.</p>
+</section>
+
+<section>
+  <h2>Instalar</h2>
+  <ul class="plain">
+    <li><b>Windows:</b> descarga el instalador o el <code>.exe</code> portable desde
+      <a href="https://github.com/m1gu311n/WifiQuien/releases">Releases</a>.</li>
+    <li><b>Con Python (Windows o Linux):</b> <code>pip install PySide6</code> y luego <code>python -m wifiquien gui</code>
+      desde la carpeta del proyecto.</li>
+  </ul>
+  <p>Mientras el <code>.exe</code> no esté firmado, Windows puede mostrar un aviso. Si tu equipo tiene activado
+  «Control inteligente de aplicaciones», no lo desactives: usa la opción con Python.</p>
+</section>
+
+<section>
+  <h2>Prueba la beta</h2>
+  <p>¿Te animas a probarla en tu red y contarnos qué falla o qué no se entiende? Abre un
+  <a href="https://github.com/m1gu311n/WifiQuien/issues/new/choose">aviso en GitHub</a> con las plantillas
+  «Fallo» o «No lo entiendo». No pidas ayuda pegando MACs, IPs ni nombres de tu red: no hacen falta.</p>
+</section>
+
+<footer>WifiQuién · Licencia MIT · Úsalo solo en redes tuyas o con permiso de su dueño.</footer>
+</div>
+</body>
+</html>

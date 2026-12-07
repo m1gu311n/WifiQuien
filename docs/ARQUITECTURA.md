@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.6.0)
+# WifiQuién: arquitectura técnica (0.7.0)
 
 ## Tecnología
 
@@ -196,6 +196,26 @@ router guiado solo avisa. El paquete `wifiquien_gateway/` (independiente, sin de
 en su [README](../wifiquien_gateway/README.md).
 
 Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación de fallos.
+
+### 0.7.0: consumo por aparato, panel web y routers con API
+
+- **Contabilidad en el gateway** (`wifiquien_gateway/backends.py`): tabla `inet wifiquien_acct`, independiente de
+  la de reglas para que reaplicar no ponga los contadores a cero. Cadena `forward` con prioridad 10 (después de la
+  de bloqueos, prioridad −10: lo descartado no cuenta) y dos conjuntos dinámicos `up4` / `down4` con
+  `update @set { ip saddr|daddr counter }`. Se leen con `nft -j list set` y se cruzan con `ip -j neigh`.
+  `GET /api/v1/usage` devuelve `[{ip, mac, up_bytes, down_bytes}]`.
+- **Analítica**: `GatewayUsageProvider` convierte dos lecturas seguidas en `bytes_*_aparato` (medido, diferencia
+  de contadores) y `bajada/subida_aparato` (calculado, bit/s). Si un contador baja (gateway reiniciado) el intervalo
+  se descarta.
+- **Panel web**: `/`, `/panel` y `/panel.js` sin token y sin datos, con `Content-Security-Policy: default-src
+  'self'`, `frame-ancestors 'none'`, `nosniff` y `no-store`. El JS solo usa `textContent`.
+- **Routers con API** (`router_apis.py`): Fritz!Box por SOAP/TR-064 con Digest; MikroTik por REST con Basic sobre
+  HTTPS; UniFi con sesión por cookie y CSRF (UniFi OS o controladora clásica). Todos `tested = False`. El Fritz!Box
+  no lista sus bloqueos: se consultan los aparatos que tienen regla o horario en WifiQuién.
+- **Optimizador** (`wifi_optimizer.py`), **asistente** (`assistant.py`, SDK oficial `anthropic` opcional, modelo
+  `claude-opus-5-5`, *fallback* de servidor por defecto, resumen anonimizado con `scrub`) y **aviso de versiones**
+  (`updates.py`, solo enlaza a `github.com/m1gu311n/WifiQuien`).
+- **Prueba en Linux real**: `.github/workflows/gateway-linux.yml` + `tests/linux/gateway_netns.sh`.
 
 ## Qué es real, qué es estimación y qué no está disponible
 
