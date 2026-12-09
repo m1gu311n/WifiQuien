@@ -685,8 +685,9 @@ class LabTab(QWidget):
 
     def refresh(self) -> None:
         on = self.main.lab_mode
-        if on:
-            self.tabs.setCurrentIndex(1)          # dentro del laboratorio se ve su guion
+        if on and not getattr(self, "_lab_was_on", False):
+            self.tabs.setCurrentIndex(1)          # al entrar en el laboratorio se ve su guion (solo una vez)
+        self._lab_was_on = on
         self.b_enter.setVisible(not on)
         for b in (self.b_next, self.b_reset, self.b_exit):
             b.setVisible(on)

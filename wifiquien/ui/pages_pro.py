@@ -13,21 +13,21 @@ import sys
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QDate, Qt, QUrl
+from PySide6.QtCore import QDate, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
-    QHeaderView, QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox, QTextBrowser, QVBoxLayout, QWidget,
+    QHeaderView, QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox, QTextBrowser,
 )
 
 from wifiquien import (
-    APP_NAME, __version__, access, analytics as AN, anomaly, device_intel, diagnostics, editions, netreport,
-    performance, routers, schedules, secret,
+    APP_NAME, __version__, access, analytics as AN, device_intel, diagnostics, editions, netreport, performance,
+    routers, schedules, secret,
 )
 from wifiquien.i18n import t
 from wifiquien.ui import theme
 from wifiquien.ui.charts import LineChart
-from wifiquien.ui.common import Card, Notice, Page, Pill, StatCard, button, colored_item, label, run_in_thread
+from wifiquien.ui.common import Card, Notice, Page, StatCard, button, colored_item, label, run_in_thread
 from wifiquien.ui.pages_net import _table
 
 if TYPE_CHECKING:
@@ -64,6 +64,16 @@ def _fmt(v, unit: str = "") -> str:
 WIDGETS = {"aparatos": "Aparatos", "disponibilidad": "Disponibilidad", "latencia": "Latencia",
            "anomalias": "Anomalías abiertas", "bloqueos": "Bloqueos activos", "grafica_latencia": "Gráfica de latencia",
            "grafica_aparatos": "Gráfica de aparatos conectados"}
+
+
+def _protect_or_warn(parent, text: str) -> str | None:
+    """Cifra un secreto con DPAPI. Si este sistema no puede cifrar (Linux/macOS), avisa y devuelve None: nunca se
+    guarda en claro."""
+    try:
+        return secret.protect(text)
+    except OSError as exc:
+        QMessageBox.warning(parent, APP_NAME, f"{t('No se pudo guardar la contraseña cifrada')}: {exc}")
+        return None
 
 
 class OverviewPage(Page):
@@ -635,9 +645,14 @@ class GatewayPage(Page):
             QMessageBox.warning(self, APP_NAME, str(exc))
             return
         net = _net(self.main)
-        self.main.store.set_network_profile(net, gateway_url=url, control_backend="gateway")
+        token = None
         if self.gw_token.text().strip():
-            self.main.store.set_setting(f"gateway_token:{net}", secret.protect(self.gw_token.text().strip()))
+            token = _protect_or_warn(self, self.gw_token.text().strip())
+            if token is None:                 # sin cifrado no se guarda nada (y no se cambia el perfil a medias)
+                return
+        self.main.store.set_network_profile(net, gateway_url=url, control_backend="gateway")
+        if token:
+            self.main.store.set_setting(f"gateway_token:{net}", token)
             self.gw_token.clear()
         self.gw_status.setText(t("Probando…"))
         self.main.refresh_gateway_status(lambda: self.refresh())
@@ -657,10 +672,15 @@ class GatewayPage(Page):
             except ValueError as exc:
                 QMessageBox.warning(self, APP_NAME, str(exc))
                 return
+        password = None
+        if self.ow_pass.text():
+            password = _protect_or_warn(self, self.ow_pass.text())
+            if password is None:
+                return
         self.main.store.set_network_profile(net, control_backend=backend)
         self.main.store.set_setting(f"{backend}_user:{net}", self.ow_user.text().strip())
-        if self.ow_pass.text():
-            self.main.store.set_setting(f"{backend}_pass:{net}", secret.protect(self.ow_pass.text()))
+        if password:
+            self.main.store.set_setting(f"{backend}_pass:{net}", password)
             self.ow_pass.clear()
         self.main.store.set_setting(f"{backend}_opts:{net}", json.dumps({
             "url": self.api_url.text().strip(), "site": self.api_site.text().strip() or "default",

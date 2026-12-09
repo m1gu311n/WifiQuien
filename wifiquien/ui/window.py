@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
 )
 
 from wifiquien import (
-    APP_NAME, __version__, access, alerts, audit, classify, host_security, i18n, intrusion, ipv6, lab, learn, monitor,
-    mqtt, oui, privacy, public_ip, report, router_check, routers, secret, security, upnp, wifi_quality,
+    APP_NAME, __version__, access, alerts, audit, host_security, i18n, intrusion, ipv6, lab, learn, monitor, mqtt,
+    oui, privacy, public_ip, report, router_check, routers, secret, security, upnp, wifi_quality,
 )
 from wifiquien import analytics as AN, anomaly, device_intel, netreport, schedules
 from wifiquien.db import Store, StoredDevice

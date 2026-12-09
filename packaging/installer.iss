@@ -3,7 +3,7 @@
 ; Necesita dist\WifiQuien.exe (lo crea packaging\build.ps1).
 
 #define AppName "WifiQuién"
-#define AppVersion "0.8.2"
+#define AppVersion "0.8.3"
 #define AppExe "WifiQuien.exe"
 
 [Setup]

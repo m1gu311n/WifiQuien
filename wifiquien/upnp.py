@@ -11,7 +11,7 @@ import re
 import socket
 import urllib.request
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 from wifiquien import __version__
 

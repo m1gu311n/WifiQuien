@@ -5,11 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QMessageBox, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from wifiquien import APP_NAME, learn, practice

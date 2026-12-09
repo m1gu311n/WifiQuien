@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-    QListWidgetItem, QMenu, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QListWidgetItem, QMenu, QTableWidget, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from PySide6.QtCore import QDate
@@ -21,7 +21,7 @@ from wifiquien.db import JOINED, LEFT, NEW, PORTS
 from wifiquien.i18n import t
 from wifiquien.ui import theme
 from wifiquien.ui.common import (
-    Card, EmptyState, Notice, Page, Pill, SortItem, button, clear_layout, colored_item, ip_key, label,
+    Card, EmptyState, Notice, Page, Pill, button, clear_layout, colored_item, ip_key, label,
 )
 from wifiquien.ui.netmap import NetworkMap
 from wifiquien.util import ago

@@ -1,4 +1,4 @@
-# WifiQuién 0.8.2 (beta)
+# WifiQuién 0.8.3 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -126,6 +126,21 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.8.3: auditoría completa
+
+Revisión de toda la aplicación (código, interfaz en los dos idiomas y temas, línea de órdenes, gateway,
+privacidad y documentación). Se corrigieron 6 fallos, cada uno con su prueba, y se hizo limpieza de código y
+documentación; el detalle está en [docs/AUDITORIA_0.8.3.md](docs/AUDITORIA_0.8.3.md). Lo más visible:
+
+- La interfaz en **inglés** ya está completa: faltaban unos 130 textos (bienvenida, privacidad, páginas de la 0.7.0 y
+  subtítulos).
+- El aviso de privacidad de **Ajustes** decía cosas que no eran ciertas: no mencionaba el aviso de versiones ni el
+  asistente IA, y afirmaba que no se guardaban contraseñas del router (se guardan cifradas con DPAPI).
+- En Linux y macOS, guardar la contraseña del router o el token del gateway daba un error y dejaba la configuración a
+  medias. Ahora avisa y no cambia nada.
+- Minijuego: la barra espaciadora volvía a enviar el paquete por el último botón pulsado en vez de pausar, y el récord
+  se leía de la base de datos 30 veces por segundo.
 
 ### Nuevo en la 0.8.2
 

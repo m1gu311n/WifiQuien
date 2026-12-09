@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
-from wifiquien import monitor, router_check, speedtest, wifi_quality
+from wifiquien import monitor, router_check, wifi_quality
 from wifiquien.i18n import t
 from wifiquien.ui import icons, theme
 from wifiquien.ui.charts import LineChart

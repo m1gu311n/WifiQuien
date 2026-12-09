@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.8.2)
+# WifiQuién: arquitectura técnica (0.8.3)
 
 ## Tecnología
 
@@ -310,7 +310,7 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 ```powershell
 py -m pip install PySide6
 py -m wifiquien gui                       # la ventana
-py -m unittest discover -s tests -v       # 196 pruebas (la de interfaz se ejecuta sin pantalla)
+py -m unittest discover -s tests -v       # 290 pruebas (las de interfaz se ejecutan sin pantalla)
 ```
 
 Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en

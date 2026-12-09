@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.8.2
+# Guía de WifiQuién 0.8.3
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.

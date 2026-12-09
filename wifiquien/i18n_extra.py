@@ -100,7 +100,6 @@ _T: dict[str, tuple[str, str, str, str]] = {
     "Bloqueos programados": ("Bloquejos programats", "Bloqueos programados", "Programatutako blokeoak",
                              "Bloqueios programados"),
     "Configuración": ("Configuració", "Configuración", "Konfigurazioa", "Configuração"),
-    "Privacidad": ("Privadesa", "Privacidade", "Pribatutasuna", "Privacidade"),
     "Preferencias": ("Preferències", "Preferencias", "Hobespenak", "Preferências"),
     "Diagnóstico": ("Diagnòstic", "Diagnóstico", "Diagnostikoa", "Diagnóstico"),
 }

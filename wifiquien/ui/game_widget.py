@@ -103,6 +103,7 @@ class PacketGame(QWidget):
         self.game = RouterGame(seed=seed)
         self.running = False
         self._last = time.monotonic()
+        self._record: int | None = None        # récord en memoria: no leer la base de datos en cada fotograma
         self.setFocusPolicy(Qt.StrongFocus)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 12, 0, 0)
@@ -115,8 +116,11 @@ class PacketGame(QWidget):
         self.hud = label("", "h3")
         top.addWidget(self.hud, 1)
         self.b_play = button(t("Jugar"), "primary", self.toggle)
+        self.b_play.setFocusPolicy(Qt.NoFocus)   # el teclado se queda en el juego (espacio = pausa)
         top.addWidget(self.b_play)
-        top.addWidget(button(t("Nueva partida"), None, self.new_game))
+        b_new = button(t("Nueva partida"), None, self.new_game)
+        b_new.setFocusPolicy(Qt.NoFocus)
+        top.addWidget(b_new)
         lay.addLayout(top)
         self.lane = _Lane(self)
         lay.addWidget(self.lane)
@@ -135,16 +139,18 @@ class PacketGame(QWidget):
 
     # ----------------------------------------------------------------------------------------- estado
     def record(self) -> int:
-        if self.main is None:
-            return 0
-        try:
-            return int(self.main.store.get_setting(RECORD_KEY, "0") or 0)
-        except (TypeError, ValueError):
-            return 0
+        if self._record is None:
+            try:
+                self._record = int(self.main.store.get_setting(RECORD_KEY, "0") or 0) if self.main else 0
+            except (TypeError, ValueError):
+                self._record = 0
+        return self._record
 
     def _save_record(self) -> None:
-        if self.main is not None and self.game.score > self.record():
-            self.main.store.set_setting(RECORD_KEY, str(self.game.score))
+        if self.game.score > self.record():
+            self._record = self.game.score
+            if self.main is not None:
+                self.main.store.set_setting(RECORD_KEY, str(self.game.score))
 
     def _build_routes(self) -> None:
         clear_layout(self.routes_row)
@@ -152,6 +158,7 @@ class PacketGame(QWidget):
         for i, rt in enumerate(self.game.routes, 1):
             b = button(f"{i} · {rt.iface}\n{rt.label}", None, lambda _=False, iface=rt.iface: self.send(iface))
             b.setMinimumHeight(56)
+            b.setFocusPolicy(Qt.NoFocus)          # si no, el espacio «pulsaría» el último botón usado
             self.routes_row.addWidget(b, 1)
             self.route_buttons.append(b)
         self._shown_level = self.game.level
@@ -172,7 +179,7 @@ class PacketGame(QWidget):
         self._last = time.monotonic()
         if self.running:
             self.timer.start()
-            self.setFocus()
+            self.setFocus(Qt.OtherFocusReason)
         else:
             self.timer.stop()
         self.lane.update()

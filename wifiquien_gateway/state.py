@@ -26,7 +26,7 @@ _DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 
 def norm_mac(mac: str) -> str:
     m = (mac or "").strip().upper().replace("-", ":")
-    if not _MAC.match(m):
+    if not _MAC.fullmatch(m):
         raise ValueError(f"MAC no válida: {mac!r}")
     return m
 
@@ -35,7 +35,7 @@ def norm_domain(d: str) -> str:
     x = (d or "").strip().lower().rstrip(".")
     if x.startswith("*."):
         x = x[2:]
-    if not _DOMAIN.match(x):
+    if not _DOMAIN.fullmatch(x):
         raise ValueError(f"dominio no válido: {d!r}")
     return x
 

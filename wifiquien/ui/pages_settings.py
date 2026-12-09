@@ -142,9 +142,13 @@ class SettingsPage(Page):
             "• <b>Comparar DNS</b>: preguntas por 5 webs conocidas a Cloudflare, Google y Quad9.<br>"
             "• <b>IP pública</b>: una consulta a 1.1.1.1/cdn-cgi/trace como mucho cada 30 minutos.<br>"
             "• <b>MQTT</b>: solo a tu bróker (normalmente en tu red), si lo configuras.<br>"
+            "• <b>Aviso de nuevas versiones</b> (desactivado): api.github.com, como mucho una vez al día.<br>"
+            "• <b>Asistente IA</b> (desactivado): el resumen anónimo que tú revisas, a api.anthropic.com, solo al "
+            "pulsar «Enviar».<br>"
             "El monitor de tráfico y el control de acceso no salen de tu red: leen los contadores del router por UPnP "
-            "y los de este equipo. WifiQuién no guarda contraseñas del router; la del bróker MQTT, si la escribes, "
-            "se guarda cifrada con DPAPI (Windows)."), "ok", "🔒"))
+            "y los de este equipo. Las contraseñas que escribes (router con API, WifiQuién Gateway, bróker MQTT y la "
+            "clave del asistente) se guardan cifradas con DPAPI, que solo tu usuario de Windows puede leer; en otros "
+            "sistemas no se guardan."), "ok", "🔒"))
         self.lay.addWidget(priv)
 
         self.lay.addWidget(label(f"{APP_NAME} {__version__} (beta) · {t('Código abierto, licencia MIT.')} "

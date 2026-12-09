@@ -122,7 +122,7 @@ EN_04 = {
     "Aparato habitual desaparecido": "Regular device missing",
     "Aparato conocido con cambios (IP o MAC)": "Known device changed (IP or MAC)",
     "Posible anomalía en la red": "Possible network anomaly", "Seguridad (router, DHCP, DNS)": "Security (router, DHCP, DNS)",
-    "Cortes de conexión": "Connection outages", "Control de acceso": "Access control",
+    "Cortes de conexión": "Connection outages",
     # auditoría
     "Revisa la configuración de tu wifi, tu router y tu red, y la resume en una nota. Solo se marca un riesgo cuando se ha comprobado; no se explota nada ni se hacen pruebas dañinas.":
         "Reviews your wifi, router and network settings and sums them up in a score. A risk is only flagged once it "

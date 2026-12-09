@@ -6,14 +6,12 @@ import json
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QHeaderView, QMessageBox, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QHeaderView, QMessageBox, QVBoxLayout
 
 from wifiquien import APP_NAME, dhcp, dns_check, router_check, router_info, security, upnp
 from wifiquien.i18n import t
 from wifiquien.ui import theme
-from wifiquien.ui.common import (
-    Card, Notice, Page, Pill, StatusRow, button, clear_layout, colored_item, label, run_in_thread,
-)
+from wifiquien.ui.common import Card, Page, Pill, StatusRow, button, clear_layout, colored_item, label, run_in_thread
 from wifiquien.ui.pages_net import _table
 from wifiquien.util import ago
 
