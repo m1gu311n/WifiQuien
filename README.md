@@ -1,4 +1,4 @@
-# WifiQuién 0.8.1 (beta)
+# WifiQuién 0.8.2 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -126,6 +126,10 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.8.2
+
+- **Minijuego «Carrera de paquetes»**: los paquetes ya no se solapan en la cinta (se respeta siempre una distancia mínima y el ancho de cada paquete se ajusta al de la ventana) y al subir de nivel hay un **parón de 1,8 segundos** con el aviso «¡Nivel N! Tabla de rutas nueva» para que se vea el cambio antes de seguir.
 
 ### Nuevo en la 0.8.1: de SMR a ASIR y minijuego
 

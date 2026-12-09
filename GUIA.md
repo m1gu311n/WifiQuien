@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.8.1
+# Guía de WifiQuién 0.8.2
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -609,7 +609,7 @@ Nada de esto escanea ni envía nada: es cálculo local.
 
 #### Minijuego «Carrera de paquetes» (0.8.1)
 
-En **Aprender → Modo laboratorio**, la primera pestaña es un minijuego para practicar sin entrar todavía en el laboratorio. Pulsa **Jugar** (o la barra espaciadora). Tú eres el router: los paquetes avanzan por la cinta y tienes que mandar el marcado con ▶ por la interfaz correcta de la tabla de rutas, con las teclas **1–5** o pulsando el botón. Gana la ruta con el **prefijo más largo**; si ninguna coincide, la **ruta por defecto**. Cada 8 aciertos subes de nivel: cambia la tabla (redes /24, ruta por defecto, rutas solapadas, subredes, VLSM) y los paquetes van más rápido. Tienes tres vidas; un fallo o un paquete que se escapa te quita una y te explica por qué. Tu récord se guarda en este equipo.
+En **Aprender → Modo laboratorio**, la primera pestaña es un minijuego para practicar sin entrar todavía en el laboratorio. Pulsa **Jugar** (o la barra espaciadora). Tú eres el router: los paquetes avanzan por la cinta y tienes que mandar el marcado con ▶ por la interfaz correcta de la tabla de rutas, con las teclas **1–5** o pulsando el botón. Gana la ruta con el **prefijo más largo**; si ninguna coincide, la **ruta por defecto**. Cada 8 aciertos subes de nivel: el juego se para 1,8 segundos para avisarte, cambia la tabla (redes /24, ruta por defecto, rutas solapadas, subredes, VLSM) y los paquetes van más rápido. Tienes tres vidas; un fallo o un paquete que se escapa te quita una y te explica por qué. Tu récord se guarda en este equipo.
 
 ---
 

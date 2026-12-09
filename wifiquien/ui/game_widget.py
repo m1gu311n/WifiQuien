@@ -10,7 +10,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from wifiquien.game import LIVES, RouterGame
+from wifiquien.game import LIVES, MIN_GAP, RouterGame
 from wifiquien.i18n import t
 from wifiquien.ui import theme
 from wifiquien.ui.common import Card, Notice, button, clear_layout, label
@@ -59,10 +59,12 @@ class _Lane(QWidget):
         # paquetes
         f.setPointSize(10)
         p.setFont(f)
+        # ancho del paquete calculado para que, con la distancia mínima entre paquetes, nunca se pisen
+        pw = min(150.0, (lane.width() - 12) * MIN_GAP / (1 + MIN_GAP) - 6)
+        ph = 46
         for i, pk in enumerate(g.packets):
-            pw, ph = 150, 46
             x = lane.left() + 6 + (lane.width() - pw - 12) * min(pk.progress, 1.0)
-            y = lane.center().y() - ph / 2 + (0 if i == 0 else (8 if i % 2 else -8))
+            y = lane.center().y() - ph / 2
             box = QRectF(x, y, pw, ph)
             head = i == 0
             urgent = pk.progress > 0.82
@@ -71,7 +73,14 @@ class _Lane(QWidget):
             p.drawRoundedRect(box, 10, 10)
             p.setPen(QColor("#1a2430" if head or not dark else "#d8e2ea"))
             p.drawText(box, Qt.AlignCenter, ("▶ " if head else "") + pk.dst)
-        if g.game_over:
+        if g.paused and not g.game_over:
+            p.fillRect(self.rect(), QColor(0, 0, 0, 120))
+            f.setPointSize(18)
+            p.setFont(f)
+            p.setPen(QColor("white"))
+            p.drawText(self.rect(), Qt.AlignCenter, t("¡Nivel") + f" {g.level}!\n"
+                       + t("Tabla de rutas nueva: léela antes de enviar."))
+        elif g.game_over:
             p.fillRect(self.rect(), QColor(0, 0, 0, 130))
             f.setPointSize(18)
             p.setFont(f)

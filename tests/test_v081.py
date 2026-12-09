@@ -152,7 +152,7 @@ class TestGame(unittest.TestCase):
         g = game.RouterGame(seed=seed)
         for _ in range(ticks):
             g.tick(0.4)
-            if g.packets:
+            if g.packets and not g.paused:
                 out = g.route(g.correct_route(g.packets[0].dst).iface)
                 self.assertTrue(out.ok, out)
         return g

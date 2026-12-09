@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 LIVES = 3
 PER_LEVEL = 8            # aciertos para subir de nivel
 MAX_ON_LANE = 4
+MIN_GAP = 0.26           # distancia mínima (en fracción de la cinta) entre paquetes: así no se solapan
+LEVEL_PAUSE = 1.8        # segundos de parón al subir de nivel para que se vea la tabla nueva
 
 
 @dataclass
@@ -63,6 +65,7 @@ class RouterGame:
         self._next_id = 1
         self._spawn_timer = 0.0
         self._level_hits = 0
+        self.pause_left = 0.0          # parón tras subir de nivel
         self.routes = self.make_routes(self.level)
         self.spawn()
 
@@ -149,8 +152,16 @@ class RouterGame:
                 return str(cand)
         return str(next(self.routes[0].network.hosts()))
 
+    @property
+    def paused(self) -> bool:
+        return self.pause_left > 0
+
+    def lane_free(self) -> bool:
+        """Hay sitio a la entrada de la cinta: el último paquete ya se ha alejado lo suficiente."""
+        return not self.packets or self.packets[-1].progress >= MIN_GAP
+
     def spawn(self) -> Packet | None:
-        if len(self.packets) >= MAX_ON_LANE or self.game_over:
+        if len(self.packets) >= MAX_ON_LANE or self.game_over or not self.lane_free():
             return None
         p = Packet(self._next_id, self._destination())
         self._next_id += 1
@@ -161,6 +172,9 @@ class RouterGame:
     def tick(self, dt: float) -> list[Outcome]:
         """Avanza el tiempo `dt` segundos. Devuelve los paquetes que se han escapado."""
         if self.game_over:
+            return []
+        if self.pause_left > 0:                 # parón de cambio de nivel: nada se mueve
+            self.pause_left = max(0.0, self.pause_left - dt)
             return []
         lost: list[Outcome] = []
         for p in self.packets:
@@ -174,14 +188,13 @@ class RouterGame:
             if self.game_over:
                 return lost
         self._spawn_timer += dt
-        if self._spawn_timer >= self.spawn_every or not self.packets:
+        if (self._spawn_timer >= self.spawn_every or not self.packets) and self.spawn():
             self._spawn_timer = 0.0
-            self.spawn()
         return lost
 
     def route(self, iface: str) -> Outcome | None:
         """Manda el paquete más antiguo por `iface`."""
-        if self.game_over or not self.packets:
+        if self.game_over or not self.packets or self.paused:
             return None
         p = self.packets.pop(0)
         rt = self.correct_route(p.dst)
@@ -215,6 +228,7 @@ class RouterGame:
         self.routes = self.make_routes(self.level)
         self.packets.clear()          # la tabla cambia: los paquetes viejos ya no valen
         self._spawn_timer = 0.0
+        self.pause_left = LEVEL_PAUSE
         self.spawn()
 
     @property

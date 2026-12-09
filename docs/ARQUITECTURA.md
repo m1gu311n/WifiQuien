@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.8.1)
+# WifiQuién: arquitectura técnica (0.8.2)
 
 ## Tecnología
 
