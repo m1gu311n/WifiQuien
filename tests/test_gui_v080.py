@@ -67,9 +67,9 @@ class TestGuiV080(unittest.TestCase):
         # temario: todas las fichas y filtro por módulo, con datos de la red
         syl = asir.syllabus
         self.assertGreaterEqual(syl.toc.count(), 20)
-        syl.module.setCurrentIndex(3)                       # SAD
+        syl.filter.set("ASIR", "SAD")
         self.assertTrue(all(c.module == "SAD" for c in syl.cards))
-        syl.module.setCurrentIndex(1)                       # PAR
+        syl.filter.set("ASIR", "PAR")
         idx = next(i for i, c in enumerate(syl.cards) if c.title.startswith("Subnetting"))
         syl.toc.setCurrentRow(idx)
         self.assertIn("192.168.1.130", syl.browser.toPlainText())
@@ -102,6 +102,7 @@ class TestGuiV080(unittest.TestCase):
 
         # ejercicios: corregir, puntuar y exportar para el profesor
         ex = asir.exercises
+        ex.set_level("ASIR")
         ex.seed.setValue(4242)
         ex.count.setValue(6)
         ex.generate()
@@ -139,7 +140,7 @@ class TestGuiV080(unittest.TestCase):
         self.assertEqual(pr.marks["a_subhosts"].text(), "Revisa")
 
         # test con filtro por módulo y comandos
-        asir.quiz.module.setCurrentIndex(2)                 # SRI
+        asir.quiz.filter.set("ASIR", "SRI")
         asir.quiz.quiz.restart()
         self.assertTrue(all(q.module == "SRI" for q in asir.quiz.quiz.questions))
         asir.commands.search.setText("vlan")

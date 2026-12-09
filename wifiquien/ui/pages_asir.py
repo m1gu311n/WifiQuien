@@ -1,4 +1,5 @@
-"""Pestaña «ASIR» de Aprender: temario por módulos, subnetting, ejercicios, práctica, casos, test y comandos."""
+"""Pestaña «SMR · ASIR» de Aprender: temario por nivel y módulo, herramientas, ejercicios, prácticas, casos,
+tests y comandos. Todo se puede filtrar por nivel (SMR o ASIR) y por módulo (tema)."""
 
 from __future__ import annotations
 
@@ -11,11 +12,11 @@ from typing import TYPE_CHECKING
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-    QMessageBox, QRadioButton, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
-    QWidget,
+    QMessageBox, QRadioButton, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
+    QVBoxLayout, QWidget,
 )
 
-from wifiquien import APP_NAME, learn_asir, practice, subnetting
+from wifiquien import APP_NAME, learn_asir, practice, study, subnetting
 from wifiquien.i18n import t
 from wifiquien.ui import theme
 from wifiquien.ui.common import Card, Notice, Pill, button, clear_layout, label, scroll_page
@@ -24,8 +25,7 @@ from wifiquien.ui.dialogs import QuizWidget
 if TYPE_CHECKING:
     from wifiquien.ui.window import MainWindow
 
-MODULE_FILTER = [("Todos los módulos", None), ("PAR · Planificación y Administración de Redes", "PAR"),
-                 ("SRI · Servicios de Red e Internet", "SRI"), ("SAD · Seguridad y Alta Disponibilidad", "SAD")]
+LEVEL_ITEMS = [("Todos los niveles", None), ("SMR · grado medio", "SMR"), ("ASIR · grado superior", "ASIR")]
 
 
 def _css() -> str:
@@ -34,11 +34,54 @@ def _css() -> str:
             f"th{{background:{theme.CODE_BG}}}</style>")
 
 
-def _module_combo() -> QComboBox:
-    combo = QComboBox()
-    for text, _code in MODULE_FILTER:
-        combo.addItem(t(text))
-    return combo
+class LevelFilter(QWidget):
+    """Dos desplegables enlazados: nivel y módulo. Llama a `on_change` cuando cambia cualquiera."""
+
+    def __init__(self, on_change, with_all_levels: bool = True, default_level: str | None = None):
+        super().__init__()
+        self.on_change = on_change
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(label(t("Nivel:")))
+        self.level = QComboBox()
+        self.items = [x for x in LEVEL_ITEMS if with_all_levels or x[1]]
+        for text, _code in self.items:
+            self.level.addItem(t(text))
+        lay.addWidget(self.level)
+        lay.addWidget(label(t("Módulo:")))
+        self.module = QComboBox()
+        self.module.setMinimumWidth(320)
+        lay.addWidget(self.module)
+        lay.addStretch()
+        if default_level:
+            self.level.setCurrentIndex(next(i for i, x in enumerate(self.items) if x[1] == default_level))
+        self._fill_modules()
+        self.level.currentIndexChanged.connect(self._level_changed)
+        self.module.currentIndexChanged.connect(lambda _i: self.on_change())
+
+    def _fill_modules(self) -> None:
+        self.module.blockSignals(True)
+        self.module.clear()
+        self.module.addItem(t("Todos los módulos"), None)
+        for code in study.modules(self.level_code()):
+            self.module.addItem(f"{study.MODULE_LEVEL[code]} · {code} · {t(study.MODULE_NAMES[code])}", code)
+        self.module.blockSignals(False)
+
+    def _level_changed(self, _i) -> None:
+        self._fill_modules()
+        self.on_change()
+
+    def level_code(self) -> str | None:
+        return self.items[max(0, self.level.currentIndex())][1]
+
+    def module_code(self) -> str | None:
+        return self.module.currentData()
+
+    def set(self, level: str | None, module: str | None = None) -> None:
+        """Atajo (también para las pruebas): elige nivel y módulo por código."""
+        self.level.setCurrentIndex(next(i for i, x in enumerate(self.items) if x[1] == level))
+        idx = self.module.findData(module) if module else 0
+        self.module.setCurrentIndex(max(0, idx))
 
 
 # ------------------------------------------------------------------------------------------- temario
@@ -46,21 +89,15 @@ class _Syllabus(QWidget):
     def __init__(self, main: "MainWindow"):
         super().__init__()
         self.main = main
-        self.all: list[learn_asir.AsirCard] = []
-        self.cards: list[learn_asir.AsirCard] = []
+        self.cards: list = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
-        top = QHBoxLayout()
-        top.addWidget(label(t("Módulo:")))
-        self.module = _module_combo()
-        self.module.currentIndexChanged.connect(self.refresh)
-        top.addWidget(self.module)
-        top.addStretch()
-        lay.addLayout(top)
+        self.filter = LevelFilter(self.refresh)
+        lay.addWidget(self.filter)
         body = QHBoxLayout()
         self.toc = QListWidget()
         self.toc.setObjectName("plain")
-        self.toc.setFixedWidth(340)
+        self.toc.setFixedWidth(360)
         self.toc.currentRowChanged.connect(self.show_card)
         body.addWidget(self.toc)
         right = QVBoxLayout()
@@ -82,24 +119,23 @@ class _Syllabus(QWidget):
         lay.addLayout(body, 1)
 
     def refresh(self) -> None:
-        self.all = learn_asir.cards(self.main.learn_context())
-        code = MODULE_FILTER[max(0, self.module.currentIndex())][1]
-        self.cards = [c for c in self.all if code is None or c.module == code]
-        row = max(0, self.toc.currentRow())
+        self.cards = study.cards(self.main.learn_context(), self.filter.level_code(), self.filter.module_code())
         self.toc.blockSignals(True)
         self.toc.clear()
         for i, c in enumerate(self.cards, 1):
-            self.toc.addItem(f"{c.module} · {i}. {c.title}")
+            self.toc.addItem(f"{study.MODULE_LEVEL[c.module]} · {c.module} · {i}. {c.title}")
             self.toc.item(self.toc.count() - 1).setToolTip(c.title)
         self.toc.blockSignals(False)
-        self.toc.setCurrentRow(min(row, len(self.cards) - 1))
+        self.toc.setCurrentRow(0 if self.cards else -1)
         self.show_card(self.toc.currentRow())
 
     def show_card(self, idx: int) -> None:
         if not (0 <= idx < len(self.cards)):
+            self.browser.setHtml("")
             return
         c = self.cards[idx]
-        mod = f"<p style='color:{theme.MUTED}'>{c.module} · {t(learn_asir.MODULES[c.module])}</p>"
+        lvl = study.MODULE_LEVEL[c.module]
+        mod = f"<p style='color:{theme.MUTED}'>{lvl} · {c.module} · {t(study.MODULE_NAMES[c.module])}</p>"
         self.browser.setHtml(f"{_css()}{mod}<h2>{c.title}</h2>{c.body}")
         self.cmd_label.setText(c.command)
         self.cmd_hint.setText(c.command_hint)
@@ -107,7 +143,7 @@ class _Syllabus(QWidget):
 
 # --------------------------------------------------------------------------------------- herramientas
 class _Tools(QWidget):
-    """Calculadora IPv4, planificador VLSM y herramienta IPv6."""
+    """Conversor de bases (SMR), calculadora IPv4, planificador VLSM y herramienta IPv6 (ASIR)."""
 
     def __init__(self, main: "MainWindow"):
         super().__init__()
@@ -116,6 +152,19 @@ class _Tools(QWidget):
         lay = QVBoxLayout(inner)
         lay.setContentsMargins(0, 10, 8, 0)
         lay.setSpacing(12)
+
+        conv = Card(t("Conversor binario · decimal · hexadecimal"),
+                    t("Escribe un número en decimal (200), binario (0b11001000) o hexadecimal (0xC8)."))
+        crow = QHBoxLayout()
+        self.conv_in = QLineEdit()
+        self.conv_in.setPlaceholderText("200 · 0b11001000 · 0xC8")
+        self.conv_in.returnPressed.connect(self.convert)
+        crow.addWidget(self.conv_in, 1)
+        crow.addWidget(button(t("Convertir"), "primary", self.convert))
+        conv.add(crow)
+        self.conv_out = label("", wrap=True, selectable=True)
+        conv.add(self.conv_out)
+        lay.addWidget(conv)
 
         calc = Card(t("Calculadora IPv4"), t("IP con prefijo (192.168.1.130/26) o con máscara (192.168.1.130 "
                                               "255.255.255.192). Te enseña el cálculo en binario."))
@@ -190,6 +239,26 @@ class _Tools(QWidget):
     def _error(self, box: QTextBrowser, exc: Exception) -> None:
         box.setHtml(f"<p style='color:{theme.DANGER}'>{html.escape(str(exc))}</p>")
 
+    def convert(self) -> None:
+        text = self.conv_in.text().strip().lower().replace(" ", "")
+        try:
+            if text.startswith("0b"):
+                n = int(text[2:], 2)
+            elif text.startswith(("0x", "#")):
+                n = int(text.lstrip("#")[2:] if text.startswith("0x") else text[1:], 16)
+            else:
+                n = int(text)
+            if n < 0 or n > 2**32 - 1:
+                raise ValueError
+        except ValueError:
+            self.conv_out.setText(f"<span style='color:{theme.DANGER}'>{t('Número no válido')}</span>")
+            return
+        bits = f"{n:b}"
+        bits = bits.zfill((len(bits) + 7) // 8 * 8)
+        grouped = " ".join(bits[i:i + 8] for i in range(0, len(bits), 8))
+        self.conv_out.setText(f"<b>{t('Decimal')}:</b> {n} &nbsp; <b>{t('Binario')}:</b> <code>{grouped}</code> "
+                              f"&nbsp; <b>{t('Hexadecimal')}:</b> <code>{n:X}</code>")
+
     def use_mine(self) -> None:
         ctx = self.main.learn_context()
         if ctx.local_ip and ctx.network:
@@ -206,7 +275,8 @@ class _Tools(QWidget):
             return
         rows = [(t("Dirección de red"), i.network), (t("Máscara"), f"{i.netmask} (/{i.prefix})"),
                 (t("Wildcard"), i.wildcard), (t("Broadcast"), i.broadcast),
-                (t("Rango de equipos"), f"{i.first} – {i.last}"), (t("Equipos utilizables"), f"{i.hosts:,}".replace(",", ".")),
+                (t("Rango de equipos"), f"{i.first} – {i.last}"),
+                (t("Equipos utilizables"), f"{i.hosts:,}".replace(",", ".")),
                 (t("Direcciones en total"), f"{i.total:,}".replace(",", ".")), (t("Tipo"), i.kind),
                 (t("Clase histórica"), i.klass)]
         table = "".join(f"<tr><td><b>{k}</b></td><td><code>{v}</code></td></tr>" for k, v in rows)
@@ -289,53 +359,51 @@ class _Tools(QWidget):
 
 
 # ------------------------------------------------------------------------------------------ ejercicios
-EXERCISE_SETS = [
-    ("Todo (IPv4, VLSM e IPv6)", subnetting.EXAM_KINDS),
-    ("IPv4 básico: red, broadcast, rango, equipos", ["red", "broadcast", "primero", "ultimo", "hosts", "mascara"]),
-    ("Subnetting y VLSM", ["prefijo", "subred_n", "misma_red", "wildcard", "vlsm"]),
-    ("Tipos de dirección", ["tipo"]),
-    ("IPv6", ["v6_comprimir", "v6_expandir", "v6_eui64"]),
-]
-
-
 class _Exercises(QWidget):
     def __init__(self, main: "MainWindow"):
         super().__init__()
         self.main = main
         self.exercises: list[subnetting.Exercise] = []
         self.results: list[subnetting.Graded] = []
+        self.inputs: dict[str, QLineEdit] = {}
+        self.marks: dict[str, Pill] = {}
+        self.notes: dict[str, object] = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
-        lay.addWidget(label(t("Ejercicios de subnetting que se corrigen solos. Con el mismo número de examen salen "
-                              "los mismos ejercicios: el profesor puede dar un número y corregir con «Modo profesor»."),
-                            "muted", wrap=True))
+        lay.addWidget(label(t("Ejercicios que se corrigen solos, separados por nivel y tema. Con el mismo número de "
+                              "examen salen los mismos ejercicios: el profesor puede dar un número y corregir con "
+                              "«Modo profesor»."), "muted", wrap=True))
         top = QHBoxLayout()
-        top.addWidget(label(t("Tipo:")))
+        top.addWidget(label(t("Nivel:")))
+        self.level = QComboBox()
+        for text, _code in LEVEL_ITEMS[1:]:
+            self.level.addItem(t(text))
+        self.level.currentIndexChanged.connect(self._fill_sets)
+        top.addWidget(self.level)
+        top.addWidget(label(t("Tema:")))
         self.kind = QComboBox()
-        for text, _k in EXERCISE_SETS:
-            self.kind.addItem(t(text))
-        top.addWidget(self.kind)
-        top.addWidget(label(t("Nº de examen:")))
+        self.kind.setMinimumWidth(320)
+        top.addWidget(self.kind, 1)
+        lay.addLayout(top)
+        top2 = QHBoxLayout()
+        top2.addWidget(label(t("Nº de examen:")))
         self.seed = QSpinBox()
         self.seed.setRange(1, 999999)
         self.seed.setValue(random.randint(1, 999999))
-        top.addWidget(self.seed)
-        top.addWidget(label(t("Ejercicios:")))
+        top2.addWidget(self.seed)
+        top2.addWidget(label(t("Ejercicios:")))
         self.count = QSpinBox()
         self.count.setRange(3, 30)
         self.count.setValue(10)
-        top.addWidget(self.count)
-        top.addWidget(button(t("Generar"), "primary", self.generate))
-        top.addWidget(button(t("Otro número"), None, lambda: (self.seed.setValue(random.randint(1, 999999)),
-                                                              self.generate())))
-        top.addStretch()
-        lay.addLayout(top)
-        who = QHBoxLayout()
-        who.addWidget(label(t("Nombre del alumno/a:")))
+        top2.addWidget(self.count)
+        top2.addWidget(button(t("Generar"), "primary", self.generate))
+        top2.addWidget(button(t("Otro número"), None, lambda: (self.seed.setValue(random.randint(1, 999999)),
+                                                               self.generate())))
+        top2.addWidget(label(t("Nombre del alumno/a:")))
         self.student = QLineEdit()
         self.student.setPlaceholderText(t("Opcional, sale en la hoja"))
-        who.addWidget(self.student, 1)
-        lay.addLayout(who)
+        top2.addWidget(self.student, 1)
+        lay.addLayout(top2)
         self.inner = QWidget()
         self.list_lay = QVBoxLayout(self.inner)
         self.list_lay.setContentsMargins(0, 0, 8, 0)
@@ -350,19 +418,31 @@ class _Exercises(QWidget):
         bar.addWidget(button(t("Exportar para el profesor"), None, self.export_teacher))
         bar.addWidget(button(t("Corregir"), "primary", self.grade))
         lay.addLayout(bar)
+        self._fill_sets()
+
+    def level_code(self) -> str:
+        return LEVEL_ITEMS[1:][max(0, self.level.currentIndex())][1]
+
+    def set_level(self, code: str) -> None:
+        self.level.setCurrentIndex(next(i for i, x in enumerate(LEVEL_ITEMS[1:]) if x[1] == code))
+
+    def _fill_sets(self, *_a) -> None:
+        self.kind.blockSignals(True)
+        self.kind.clear()
+        for text, kinds in study.exercise_sets(self.level_code()):
+            self.kind.addItem(t(text), kinds)
+        self.kind.blockSignals(False)
         self.generate()
 
     def generate(self) -> None:
-        kinds = EXERCISE_SETS[max(0, self.kind.currentIndex())][1]
-        self.exercises = subnetting.exam(self.seed.value(), list(kinds), self.count.value())
+        kinds = self.kind.currentData() or study.exercise_sets(self.level_code())[0][1]
+        self.exercises = study.exam(self.seed.value(), list(kinds), self.count.value())
         clear_layout(self.list_lay)
-        self.inputs: dict[str, QLineEdit] = {}
-        self.marks: dict[str, Pill] = {}
-        self.notes: dict[str, object] = {}
+        self.inputs, self.marks, self.notes = {}, {}, {}
         for n, ex in enumerate(self.exercises, 1):
             card = Card(margins=12, spacing=6)
             top = QHBoxLayout()
-            top.addWidget(label(f"<b>{n}.</b> <span style='color:{theme.MUTED}'>[{t(subnetting.KINDS[ex.kind])}]</span> "
+            top.addWidget(label(f"<b>{n}.</b> <span style='color:{theme.MUTED}'>[{t(study.KINDS[ex.kind])}]</span> "
                                 f"{html.escape(ex.question)}", wrap=True), 1)
             mark = Pill("info", t("Sin responder"))
             top.addWidget(mark)
@@ -381,7 +461,7 @@ class _Exercises(QWidget):
         self.score_lbl.setText("")
 
     def grade(self) -> None:
-        self.results = [subnetting.grade(ex, self.inputs[ex.id].text()) for ex in self.exercises]
+        self.results = [study.grade(ex, self.inputs[ex.id].text()) for ex in self.exercises]
         for r in self.results:
             note = self.notes[r.step.id]
             if not r.answer.strip():
@@ -407,14 +487,18 @@ class _Exercises(QWidget):
             note.setText(f"{t('Solución')}: <b>{html.escape(ex.expected)}</b> — {html.escape(ex.how)}")
             note.show()
 
+    def _tag(self) -> str:
+        return f"{self.level_code()} · {t('examen nº')} {self.seed.value()}"
+
     def save(self) -> None:
         self.grade()
-        path, _ = QFileDialog.getSaveFileName(self, t("Guardar hoja"), f"subnetting-{self.seed.value()}.html",
+        path, _ = QFileDialog.getSaveFileName(self, t("Guardar hoja"),
+                                              f"ejercicios-{self.level_code().lower()}-{self.seed.value()}.html",
                                               "HTML (*.html)")
         if not path:
             return
-        Path(path).write_text(practice.worksheet_html(self.results, self.student.text(),
-                                                      f"{t('examen nº')} {self.seed.value()}"), encoding="utf-8")
+        Path(path).write_text(practice.worksheet_html(self.results, self.student.text(), self._tag()),
+                              encoding="utf-8")
         QMessageBox.information(self, APP_NAME, t("Hoja guardada. Se abre en cualquier navegador."))
 
     def export_teacher(self) -> None:
@@ -425,38 +509,73 @@ class _Exercises(QWidget):
             QMessageBox.information(self, APP_NAME, t("Escribe tu nombre arriba para que tu profesor/a sepa de quién es."))
             return
         name = "".join(c for c in self.student.text().strip() if c.isalnum() or c in " -_")[:40] or "alumno"
-        path, _ = QFileDialog.getSaveFileName(self, t("Exportar práctica"), f"subnetting-{self.seed.value()}-{name}.json",
-                                              "JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, t("Exportar práctica"), f"ejercicios-{self.level_code().lower()}-{self.seed.value()}-{name}.json",
+            "JSON (*.json)")
         if not path:
             return
-        teacher.save(teacher.export_results(self.results, self.student.text(),
-                                            network=f"examen {self.seed.value()}"), path)
+        teacher.save(teacher.export_results(self.results, self.student.text(), network=self._tag()), path)
         QMessageBox.information(self, APP_NAME, t("Práctica exportada. Entrégale el archivo a tu profesor/a."))
+
+
+# --------------------------------------------------------------------------------------------- prácticas
+class _Practices(QWidget):
+    """Práctica guiada SMR (datos básicos de tu red) o ASIR (cálculos binarios, subredes e IPv6)."""
+
+    def __init__(self, main: "MainWindow"):
+        super().__init__()
+        from wifiquien.ui.pages_learn import _Practice
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 10, 0, 0)
+        top = QHBoxLayout()
+        top.addWidget(label(t("Nivel:")))
+        self.level = QComboBox()
+        self.level.addItem(t("SMR · grado medio"))
+        self.level.addItem(t("ASIR · grado superior"))
+        top.addWidget(self.level)
+        top.addStretch()
+        lay.addLayout(top)
+        self.stack = QStackedWidget()
+        self.smr = _Practice(main, practice.steps(), "practica-smr")
+        self.asir = _Practice(main, practice.asir_steps(), "practica-asir")
+        self.stack.addWidget(self.smr)
+        self.stack.addWidget(self.asir)
+        self.level.currentIndexChanged.connect(self.stack.setCurrentIndex)
+        lay.addWidget(self.stack, 1)
 
 
 # ------------------------------------------------------------------------------------ casos prácticos
 class _Cases(QWidget):
     def __init__(self):
         super().__init__()
-        inner = QWidget()
-        lay = QVBoxLayout(inner)
-        lay.setContentsMargins(0, 10, 8, 0)
-        lay.setSpacing(12)
-        lay.addWidget(label(t("Averías reales para diagnosticar como en un examen práctico o en tu primer trabajo. "
-                              "Lee los datos, elige la causa y comprueba."), "muted", wrap=True))
-        self.score = label("", "h3")
-        lay.addWidget(self.score)
         self.solved: dict[str, bool] = {}
-        for case in learn_asir.CASES:
-            lay.addWidget(self._card(case))
-        lay.addStretch()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll_page(inner))
+        outer.setContentsMargins(0, 10, 0, 0)
+        outer.addWidget(label(t("Averías reales para diagnosticar como en un examen práctico o en tu primer trabajo. "
+                                "Lee los datos, elige la causa y comprueba."), "muted", wrap=True))
+        self.filter = LevelFilter(self.refresh)
+        outer.addWidget(self.filter)
+        self.score = label("", "h3")
+        outer.addWidget(self.score)
+        self.inner = QWidget()
+        self.list_lay = QVBoxLayout(self.inner)
+        self.list_lay.setContentsMargins(0, 0, 8, 0)
+        self.list_lay.setSpacing(12)
+        outer.addWidget(scroll_page(self.inner), 1)
+        self.refresh()
+
+    def refresh(self) -> None:
+        clear_layout(self.list_lay)
+        self.shown = study.cases(self.filter.level_code(), self.filter.module_code())
+        self.checkers: dict[str, object] = {}
+        for case in self.shown:
+            self.list_lay.addWidget(self._card(case))
+        self.list_lay.addStretch()
         self._update_score()
 
-    def _card(self, case: learn_asir.Case) -> Card:
-        card = Card(f"{case.module} · {case.title}")
+    def _card(self, case) -> Card:
+        card = Card(f"{study.MODULE_LEVEL[case.module]} · {case.module} · {case.title}")
         situation = QTextBrowser()
         situation.setHtml(_css() + case.situation)
         situation.setMaximumHeight(150)
@@ -471,13 +590,13 @@ class _Cases(QWidget):
         row = QHBoxLayout()
         row.addStretch()
 
-        def check():
-            choice = group.checkedId()
+        def check(choice=None):
+            choice = group.checkedId() if choice is None else choice
             if choice < 0:
                 result.setText(t("Elige una respuesta."))
                 result.show()
-                return
-            ok = learn_asir.check_case(case, choice)
+                return None
+            ok = study.check_case(case, choice)
             self.solved.setdefault(case.id, ok)
             color = theme.ACCENT if ok else theme.DANGER
             head = t("✅ Correcto.") if ok else t("❌ No era esa.")
@@ -485,30 +604,31 @@ class _Cases(QWidget):
                            f"<br><b>{t('Cómo se arregla')}:</b> {html.escape(case.fix)}")
             result.show()
             self._update_score()
+            return ok
 
-        row.addWidget(button(t("Comprobar"), "primary", check))
+        self.checkers[case.id] = check
+        row.addWidget(button(t("Comprobar"), "primary", lambda: check()))
         card.add(row)
         card.add(result)
         return card
 
     def _update_score(self) -> None:
-        good = sum(1 for v in self.solved.values() if v)
-        self.score.setText(f"{t('Resueltos a la primera')}: {good} / {len(learn_asir.CASES)}")
+        good = sum(1 for c in self.shown if self.solved.get(c.id))
+        self.score.setText(f"{t('Resueltos a la primera')}: {good} / {len(self.shown)}")
 
 
 # ----------------------------------------------------------------------------------------------- test
-class _AsirQuiz(QWidget):
+class _Quiz(QWidget):
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
+        self.filter = LevelFilter(lambda: None)
+        lay.addWidget(self.filter)
         top = QHBoxLayout()
-        top.addWidget(label(t("Módulo:")))
-        self.module = _module_combo()
-        top.addWidget(self.module)
         top.addWidget(label(t("Preguntas:")))
         self.count = QSpinBox()
-        self.count.setRange(5, len(learn_asir.BANK))
+        self.count.setRange(5, len(study.bank()))
         self.count.setValue(15)
         top.addWidget(self.count)
         top.addWidget(button(t("Nuevo test"), "primary", lambda: self.quiz.restart()))
@@ -520,9 +640,10 @@ class _AsirQuiz(QWidget):
         lay.addWidget(card, 1)
 
     def questions(self):
-        code = MODULE_FILTER[max(0, self.module.currentIndex())][1] if hasattr(self, "module") else None
+        level = self.filter.level_code() if hasattr(self, "filter") else None
+        module = self.filter.module_code() if hasattr(self, "filter") else None
         count = self.count.value() if hasattr(self, "count") else 15
-        return learn_asir.quiz([code] if code else None, count)
+        return study.quiz(level, module, count)
 
 
 # ------------------------------------------------------------------------------------------- comandos
@@ -558,33 +679,36 @@ class _Commands(QWidget):
 
 
 # ----------------------------------------------------------------------------------------------- todo
-class AsirTab(QWidget):
+class StudyTab(QWidget):
     def __init__(self, main: "MainWindow"):
         super().__init__()
         self.main = main
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
-        lay.addWidget(Notice(t("Nivel <b>ASIR</b>: los tres módulos de redes del ciclo (PAR, SRI y SAD) con tu red "
-                               "como ejemplo, herramientas de subnetting, ejercicios ilimitados que se corrigen solos, "
-                               "averías para diagnosticar y un banco de preguntas tipo examen."), "info", "🎓"))
+        lay.addWidget(Notice(t("De <b>SMR</b> (grado medio: Redes Locales, Servicios en Red, Seguridad Informática) a "
+                               "<b>ASIR</b> (grado superior: PAR, SRI y SAD), con tu red como ejemplo. Elige nivel y "
+                               "módulo en cada apartado: temario, ejercicios por tema que se corrigen solos, prácticas, "
+                               "averías para diagnosticar y tests tipo examen."), "info", "🎓"))
         self.tabs = QTabWidget()
         self.syllabus = _Syllabus(main)
         self.tools = _Tools(main)
         self.exercises = _Exercises(main)
-        from wifiquien.ui.pages_learn import _Practice
-
-        self.practice = _Practice(main, practice.asir_steps(), "practica-asir")
+        self.practices = _Practices(main)
+        self.practice = self.practices.asir          # compatibilidad con la 0.8.0
         self.cases = _Cases()
-        self.quiz = _AsirQuiz()
+        self.quiz = _Quiz()
         self.commands = _Commands()
         self.tabs.addTab(self.syllabus, "📚  " + t("Temario"))
-        self.tabs.addTab(self.tools, "🧮  " + t("Subnetting"))
         self.tabs.addTab(self.exercises, "📝  " + t("Ejercicios"))
-        self.tabs.addTab(self.practice, "🧪  " + t("Práctica ASIR"))
+        self.tabs.addTab(self.practices, "🧪  " + t("Prácticas"))
         self.tabs.addTab(self.cases, "🔍  " + t("Casos prácticos"))
-        self.tabs.addTab(self.quiz, "✅  " + t("Test ASIR"))
+        self.tabs.addTab(self.quiz, "✅  " + t("Exámenes tipo test"))
+        self.tabs.addTab(self.tools, "🧮  " + t("Calculadoras"))
         self.tabs.addTab(self.commands, "⌨️  " + t("Comandos"))
         lay.addWidget(self.tabs, 1)
 
     def refresh(self) -> None:
         self.syllabus.refresh()
+
+
+AsirTab = StudyTab   # nombre de la 0.8.0

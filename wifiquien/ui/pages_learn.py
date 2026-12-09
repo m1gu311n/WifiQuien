@@ -244,9 +244,11 @@ class _Glossary(QWidget):
 
     def refresh(self) -> None:
         from wifiquien.learn_asir import GLOSSARY_ASIR
+        from wifiquien.learn_smr import GLOSSARY_SMR
 
         q = self.search.text().strip().lower()
-        extra = [(k + " · ASIR", v) for k, v in GLOSSARY_ASIR.items() if not q or q in k.lower() or q in v.lower()]
+        extra = [(k + f" · {lvl}", v) for lvl, terms in (("SMR", GLOSSARY_SMR), ("ASIR", GLOSSARY_ASIR))
+                 for k, v in terms.items() if not q or q in k.lower() or q in v.lower()]
         items = sorted(learn.glossary_search(self.search.text()) + extra, key=lambda kv: kv[0].lower())
         if not items:
             self.view.setHtml(f"<p style='color:{theme.MUTED}'>{t('No hay ninguna palabra con eso.')}</p>")
@@ -258,9 +260,9 @@ class _Glossary(QWidget):
 
 class LearnPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Aprender", "Redes explicadas con tu propia red como ejemplo. Nivel básico y SMR en "
-                         "«Fichas»; temario completo de ASIR (subnetting, VLSM, IPv6, servicios y seguridad) en "
-                         "la pestaña «ASIR».", scroll=False)
+        super().__init__("Aprender", "Redes explicadas con tu propia red como ejemplo. «Fichas» para empezar desde "
+                         "cero; en «SMR · ASIR», el temario de los ciclos de grado medio y superior con ejercicios y "
+                         "exámenes por tema; en «Modo laboratorio», un minijuego para practicar.", scroll=False)
         self.main = main
         self.tabs = QTabWidget()
         self.cards = _Cards(main)
@@ -278,7 +280,7 @@ class LearnPage(Page):
         from wifiquien.ui.pages_asir import AsirTab
 
         self.asir = AsirTab(main)
-        self.tabs.addTab(self.asir, "🎓  " + t("ASIR"))
+        self.tabs.addTab(self.asir, "🎓  " + t("SMR · ASIR"))
         self.tabs.addTab(_Glossary(), "🔤  " + t("Glosario"))
         from wifiquien.ui.pages_extra import LabTab, PcapTab, TeacherTab
 

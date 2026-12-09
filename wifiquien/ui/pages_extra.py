@@ -643,10 +643,24 @@ class HostTab(QWidget):
 
 # =========================================================================== clase
 class LabTab(QWidget):
+    """Modo laboratorio (red simulada) y, al lado, el minijuego para quien aún no quiere entrar."""
+
     def __init__(self, main: "MainWindow"):
         super().__init__()
+        from PySide6.QtWidgets import QTabWidget
+
+        from wifiquien.ui.game_widget import PacketGame
+
         self.main = main
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 8, 0, 0)
+        self.tabs = QTabWidget()
+        lab_page = QWidget()
+        self.game = PacketGame(main)
+        self.tabs.addTab(self.game, "🎮  " + t("Minijuego: Carrera de paquetes"))
+        self.tabs.addTab(lab_page, "🧪  " + t("Laboratorio (red simulada)"))
+        outer.addWidget(self.tabs, 1)
+        lay = QVBoxLayout(lab_page)
         lay.setContentsMargins(0, 12, 0, 0)
         lay.addWidget(Notice(t("En el modo laboratorio WifiQuién usa una <b>red de casa inventada</b>: no escanea ni "
                                "toca ninguna red real, y todo se guarda en una base de datos aparte que puedes borrar. "
@@ -671,6 +685,8 @@ class LabTab(QWidget):
 
     def refresh(self) -> None:
         on = self.main.lab_mode
+        if on:
+            self.tabs.setCurrentIndex(1)          # dentro del laboratorio se ve su guion
         self.b_enter.setVisible(not on)
         for b in (self.b_next, self.b_reset, self.b_exit):
             b.setVisible(on)

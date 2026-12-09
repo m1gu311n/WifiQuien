@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.8.0
+# Guía de WifiQuién 0.8.1
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -582,11 +582,13 @@ Para entender tu red:
 - test de repaso y glosario;
 - práctica guiada y hoja de práctica (útil para clase).
 
-#### Nivel ASIR (0.8.0)
+#### De SMR a ASIR (0.8.0 y 0.8.1)
 
-La pestaña **Aprender → ASIR** está pensada para el ciclo de Administración de Sistemas Informáticos en Red:
+La pestaña **Aprender → SMR · ASIR** sirve para los dos ciclos de redes: **SMR** (grado medio: Redes Locales, Servicios en Red y Seguridad Informática) y **ASIR** (grado superior: PAR, SRI y SAD). En casi todos los apartados hay dos desplegables, **Nivel** y **Módulo**, para estudiar solo un tema o todo el itinerario. Los ejercicios tienen además **Tema** (por ejemplo «RL · Cableado: normas T568A y T568B» o «PAR · Subnetting y VLSM»).
 
-- **Temario**: 22 fichas de los módulos PAR, SRI y SAD. Elige el módulo arriba. Las fichas usan tus datos reales
+Lo que hay dentro:
+
+- **Temario**: 24 fichas de SMR y 22 de ASIR. Elige nivel y módulo arriba. Las fichas usan tus datos reales
   (tu IP en binario, tus subredes al prestar 2 bits, la EUI-64 de tu MAC, tus servidores DNS…) y terminan con un
   comando para comprobarlo en PowerShell, Linux o Cisco IOS.
 - **Subnetting**: escribe `192.168.1.130/26` (o pulsa **Mi red**) y verás red, broadcast, rango, wildcard, tipo y
@@ -596,13 +598,18 @@ La pestaña **Aprender → ASIR** está pensada para el ciclo de Administración
   da una pista en los fallos; **Ver soluciones** enseña todo. Con el mismo número salen siempre los mismos
   ejercicios: el profesor reparte un número y el alumnado entrega el `.json` («Exportar para el profesor»), que se
   corrige en **Modo profesor** como las prácticas guiadas.
-- **Práctica ASIR**: como la práctica guiada, pero con cálculos de nivel ASIR sobre tu red.
-- **Casos prácticos**: diez averías con los datos que verías en la realidad; eliges la causa y te explica por qué y
-  cómo se arregla.
-- **Test ASIR**: preguntas tipo examen al azar, del módulo que quieras.
+- **Prácticas**: la práctica guiada SMR (datos básicos de tu red) o la ASIR (binario, subredes, EUI-64).
+- **Calculadoras**: conversor binario/decimal/hexadecimal, calculadora IPv4, VLSM e IPv6.
+- **Casos prácticos**: veinte averías (diez de SMR y diez de ASIR) con los datos que verías en la realidad; eliges
+  la causa y te explica por qué y cómo se arregla.
+- **Exámenes tipo test**: preguntas al azar del nivel y módulo que quieras (98 en total).
 - **Comandos**: equivalencias Windows / Linux / Cisco IOS; doble clic para copiar.
 
 Nada de esto escanea ni envía nada: es cálculo local.
+
+#### Minijuego «Carrera de paquetes» (0.8.1)
+
+En **Aprender → Modo laboratorio**, la primera pestaña es un minijuego para practicar sin entrar todavía en el laboratorio. Pulsa **Jugar** (o la barra espaciadora). Tú eres el router: los paquetes avanzan por la cinta y tienes que mandar el marcado con ▶ por la interfaz correcta de la tabla de rutas, con las teclas **1–5** o pulsando el botón. Gana la ruta con el **prefijo más largo**; si ninguna coincide, la **ruta por defecto**. Cada 8 aciertos subes de nivel: cambia la tabla (redes /24, ruta por defecto, rutas solapadas, subredes, VLSM) y los paquetes van más rápido. Tienes tres vidas; un fallo o un paquete que se escapa te quita una y te explica por qué. Tu récord se guarda en este equipo.
 
 ---
 

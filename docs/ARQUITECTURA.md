@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.8.0)
+# WifiQuién: arquitectura técnica (0.8.1)
 
 ## Tecnología
 
@@ -63,6 +63,9 @@ wifiquien/
   teacher.py        exportar, importar y corregir prácticas (0.5.0)
   subnetting.py     calculadora IPv4/IPv6, VLSM y ejercicios con semilla (0.8.0)
   learn_asir.py     temario ASIR (PAR, SRI, SAD), preguntas, casos y comandos (0.8.0)
+  learn_smr.py      temario SMR (RL, SR, SI), preguntas, casos y ejercicios (0.8.1)
+  study.py          itinerario SMR → ASIR: filtros por nivel y módulo, exámenes y corrección (0.8.1)
+  game.py           lógica del minijuego «Carrera de paquetes» (0.8.1)
   mqtt.py           cliente MQTT 3.1.1 mínimo y mensajes de Home Assistant (0.5.0)
   secret.py         secretos cifrados con DPAPI en Windows (0.5.0)
   i18n_extra.py     catalán, gallego, euskera y portugués (0.5.0, parcial)
@@ -235,6 +238,19 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
   preguntas. Textos de interfaz en inglés en `i18n_en08.py`; el temario se queda en español, que es el idioma del
   ciclo.
 - **CLI**: `wifiquien subred` (calculadora, `--dividir`, `--vlsm`).
+
+### 0.8.1: de SMR a ASIR y minijuego
+
+- **`learn_smr.py`** sigue el mismo esquema que `learn_asir.py`: `cards(ctx)`, `BANK`, `CASES`, `GLOSSARY_SMR` y
+  ejercicios propios (`KINDS`, `COMPARE`, `make_exercise`) que reutilizan `subnetting.Exercise`.
+- **`study.py`** une los dos niveles: `LEVELS`, `MODULE_LEVEL`, `cards/bank/quiz/cases` con filtro por nivel y
+  módulo, `EXERCISE_SETS` por tema y `exam/grade` que despachan al generador de cada nivel con la misma semilla.
+- **Interfaz**: `ui/pages_asir.py` pasa a ser el apartado «SMR · ASIR» (`StudyTab`, con el alias `AsirTab`) y usa
+  el componente `LevelFilter` (nivel + módulo enlazados) en temario, casos y tests.
+- **Minijuego**: `game.RouterGame` es lógica pura (tabla de rutas por nivel, coincidencia de prefijo más largo,
+  destinos que salen de verdad por la interfaz elegida, vidas, puntos, rachas y niveles), reproducible con semilla.
+  `ui/game_widget.py` lo pinta con `QPainter` y un `QTimer` a unos 30 fps; se pausa al cambiar de pestaña. Las
+  pruebas juegan partidas completas con un jugador perfecto y uno que no hace nada.
 
 ## Qué es real, qué es estimación y qué no está disponible
 

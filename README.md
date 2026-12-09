@@ -1,4 +1,4 @@
-# WifiQuién 0.8.0 (beta)
+# WifiQuién 0.8.1 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -18,7 +18,8 @@ WifiQuién Gateway para control real. La 0.7.0 añade consumo por aparato y pane
 Fritz!Box, MikroTik y UniFi (experimentales), optimizador del wifi con mapa de cobertura y un asistente con IA
 opcional que nunca envía nada sin que lo veas antes. La 0.8.0 lleva **Aprender** al nivel del ciclo de ASIR:
 temario de PAR, SRI y SAD con tu red como ejemplo, subnetting y VLSM, ejercicios que se corrigen solos, casos
-prácticos de averías y banco de preguntas tipo examen.
+prácticos de averías y banco de preguntas tipo examen. La 0.8.1 completa el itinerario desde **SMR** (grado
+medio) hasta **ASIR**, con ejercicios y exámenes separados por tema, y añade el minijuego «Carrera de paquetes».
 Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
@@ -104,14 +105,16 @@ banda en tiempo real, alertas y actividad recientes y recomendaciones ordenadas.
   comprobaciones automáticas (cifrado, Telnet, FTP, panel sin cifrar, UPnP, gestión remota) y
   checklist guiado. Nunca prueba contraseñas ni cambia nada.
 
-**Aprender** (nivel básico, SMR y, desde la 0.8.0, ASIR)
+**Aprender** (de cero a SMR y ASIR)
 - 14 fichas con tu propia red como ejemplo (nuevas en 0.3.0: NAT, DNS a fondo, IPv6, VLAN y
   bandas/canales del wifi), cada una con un comando para comprobarlo tú.
 - **Práctica guiada** (nuevo en 0.3.0): 11 preguntas que se responden mirando tu propia red
   (tu IP, máscara, puerta de enlace, broadcast…) con corrección y **hoja de práctica** para entregar.
-- Test de repaso y **glosario** con buscador (34 términos básicos + 27 de ASIR).
-- **ASIR** (nuevo en 0.8.0): temario de 22 fichas por módulos, subnetting, VLSM, IPv6, ejercicios que se
-  corrigen solos, práctica con tu red, casos prácticos, test de 49 preguntas y chuleta de comandos.
+- Test de repaso y **glosario** con buscador (34 términos básicos + 25 de SMR + 27 de ASIR).
+- **SMR · ASIR** (0.8.0 y 0.8.1): 46 fichas por nivel y módulo (RL, SR, SI, PAR, SRI, SAD), ejercicios por tema
+  que se corrigen solos, prácticas, 20 casos prácticos, 98 preguntas tipo examen, calculadoras y chuleta de
+  comandos.
+- **Minijuego «Carrera de paquetes»** (0.8.1), en Modo laboratorio: eres el router y enrutas paquetes contra reloj.
 
 **Informes**
 - Informe completo de la red en **PDF** o HTML (nuevo en 0.3.0: velocidad, latencia, DHCP, DNS,
@@ -123,6 +126,31 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.8.1: de SMR a ASIR y minijuego
+
+- **Itinerario completo de SMR a ASIR.** La pestaña **Aprender → SMR · ASIR** ya no es solo para una clase: cada
+  apartado se filtra por **nivel** (SMR, grado medio, o ASIR, grado superior) y por **módulo**.
+- **Temario SMR ampliado: 24 fichas nuevas** de los módulos de redes y seguridad de grado medio, con tu red como
+  ejemplo. **RL, Redes Locales:** tipos de red y topologías, medios de transmisión, normas T568A/T568B y crimpado,
+  cableado estructurado, dispositivos, binario y hexadecimal con tu IP y tu MAC, clases y direcciones privadas,
+  configurar la red en Windows y Linux, montar un wifi y diagnosticar fallos paso a paso. **SR, Servicios en Red:**
+  puertos, DHCP en el router, DNS y archivo hosts, compartir carpetas e impresoras, web y FTP, acceso remoto y
+  correo. **SI, Seguridad Informática:** CID, contraseñas y 2FA, malware y phishing, copias de seguridad,
+  cortafuegos y actualizaciones, SAI y RAID, y legislación.
+- **Ejercicios por tema en los dos niveles.** Los de SMR tienen 14 tipos: binario, hexadecimal, clases, privada o
+  pública, máscara por defecto, misma red, equipos, colores T568A/B, puertos, tiempo de descarga y Mbps a MB/s.
+  Los de ASIR son los de subnetting, VLSM e IPv6. Se agrupan en temas («RL · Cableado», «PAR · VLSM»…), se
+  corrigen solos y van con número de examen, así que el Modo profesor los corrige.
+- **Exámenes tipo test por nivel y módulo:** 49 preguntas de SMR y 49 de ASIR. **Casos prácticos:** 10 averías de
+  SMR y 10 de ASIR. **Prácticas** guiadas SMR y ASIR. **Glosario** con 25 términos de SMR.
+- **Calculadoras:** nuevo conversor binario, decimal y hexadecimal, junto a la calculadora IPv4, el planificador
+  VLSM y la herramienta IPv6.
+- **Minijuego «Carrera de paquetes»** en **Modo laboratorio**, para quien aún no quiere entrar en el laboratorio.
+  Tú eres el router: llegan paquetes con su IP de destino y hay que mandar cada uno por la interfaz correcta antes
+  de que se escape. Se juega con las teclas 1–5 o con el ratón. Gana la ruta con el prefijo más largo y, si
+  ninguna coincide, la ruta por defecto. Hay niveles con redes /24, ruta por defecto, rutas solapadas, subredes y
+  VLSM, cada vez más rápidos. Tienes vidas, rachas y un récord guardado, y cada fallo explica por qué.
 
 ### Nuevo en la 0.8.0: Aprender a nivel ASIR
 
@@ -355,6 +383,9 @@ wifiquien/
   practice.py      práctica guiada y hoja de práctica (básica y ASIR)
   learn_asir.py    temario ASIR, banco de preguntas, casos prácticos y comandos (0.8.0)
   subnetting.py    calculadora IPv4/IPv6, VLSM y ejercicios reproducibles (0.8.0)
+  learn_smr.py     temario SMR, preguntas, casos y ejercicios (0.8.1)
+  study.py         itinerario SMR → ASIR filtrable por nivel y módulo (0.8.1)
+  game.py          minijuego «Carrera de paquetes» (0.8.1)
   i18n.py          traducción (español / inglés); i18n_en.py con los textos en inglés
   util.py          utilidades compartidas («visto hace X»)
   db.py            SQLite: dispositivos, escaneos, historial, alertas, auditorías, tráfico y bloqueos
