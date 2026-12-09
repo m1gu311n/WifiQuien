@@ -386,9 +386,10 @@ class DeviceDialog(QDialog):
 class QuizWidget(QWidget):
     """Test de repaso: una pregunta cada vez, con corrección y explicación."""
 
-    def __init__(self, on_finish=None):
+    def __init__(self, on_finish=None, source=None):
         super().__init__()
         self.on_finish = on_finish
+        self.source = source            # función que devuelve las preguntas (por defecto, el test básico)
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(10)
@@ -414,7 +415,7 @@ class QuizWidget(QWidget):
         self.restart()
 
     def restart(self) -> None:
-        self.questions = learn.quiz()
+        self.questions = (self.source or learn.quiz)()
         self.index = 0
         self.score = 0
         self.finished = False

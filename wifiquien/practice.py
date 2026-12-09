@@ -129,6 +129,76 @@ def steps() -> list[Step]:
     ]
 
 
+def _eui64(ctx: LearnContext) -> str | None:
+    from wifiquien.subnetting import eui64_link_local
+
+    return eui64_link_local(ctx.local_mac) if ctx.local_mac else None
+
+
+def _same_ip(a: str, b: str) -> bool:
+    try:
+        return ipaddress.ip_address(a.strip()) == ipaddress.ip_address(b)
+    except ValueError:
+        return False
+
+
+def _bits_mask(a: str, b: str) -> bool:
+    return re.sub(r"[^01]", "", a) == re.sub(r"[^01]", "", b)
+
+
+def _yes_no(a: str, b: str) -> bool:
+    return _norm(a).replace("í", "i") == _norm(b).replace("í", "i")
+
+
+def _same_prefix(a: str, b: str) -> bool:
+    """«fe80», «fe80::», «fe80::/10» valen igual."""
+    return re.sub(r"(::)?(/\d+)?$", "", _norm(a)).rstrip(":") == _norm(b)
+
+
+def asir_steps() -> list[Step]:
+    """Práctica de nivel ASIR con los datos de tu red: cálculo binario, subnetting e IPv6."""
+    ipconfig = "ipconfig /all" if IS_WINDOWS else "ip addr"
+    route = "route print -4" if IS_WINDOWS else "ip route"
+
+    def sub_hosts(c, n):
+        net = _net(c)
+        return str(2 ** (32 - net.prefixlen - 2) - 2) if net and net.prefixlen <= 28 else None
+
+    def gw_inside(c, n):
+        net = _net(c)
+        if not net or not c.gateway_ip:
+            return None
+        return "sí" if ipaddress.IPv4Address(c.gateway_ip) in net else "no"
+
+    return [
+        Step("a_red", "¿Cuál es la dirección de red de tu subred? (AND entre tu IP y tu máscara)", ipconfig,
+             "Pon a 0 los bits de equipo de tu IP.",
+             lambda c, n: str(_net(c).network_address) if _net(c) else None, _same_ip),
+        Step("a_maskbin", "Escribe tu máscara en binario (32 bits; los puntos son opcionales)", ipconfig,
+             "Tantos 1 como el prefijo y el resto 0.",
+             lambda c, n: ".".join(f"{b:08b}" for b in _net(c).netmask.packed) if _net(c) else None, _bits_mask),
+        Step("a_wildcard", "¿Cuál es la wildcard de tu red?", ipconfig,
+             "255.255.255.255 menos la máscara, octeto a octeto.",
+             lambda c, n: str(_net(c).hostmask) if _net(c) else None, _same_ip),
+        Step("a_subhosts", "Si divides tu red en 4 subredes iguales, ¿cuántos equipos caben en cada una?", ipconfig,
+             "4 subredes = 2 bits prestados: 2^(bits de equipo − 2) − 2.", sub_hosts, _same_number),
+        Step("a_gwin", "¿Está tu puerta de enlace dentro de tu subred? (sí / no)", route,
+             "Calcula la red de la puerta de enlace con tu máscara y compárala con la tuya.", gw_inside, _yes_no),
+        Step("a_class", "¿De qué clase histórica es tu IP? (A, B o C)", ipconfig,
+             "A: 1–127, B: 128–191, C: 192–223 en el primer octeto. CIDR la dejó obsoleta, pero se pregunta.",
+             lambda c, n: ("A" if int(c.local_ip.split(".")[0]) < 128 else
+                           "B" if int(c.local_ip.split(".")[0]) < 192 else "C") if c.local_ip else None, _same),
+        Step("a_eui64", "¿Qué dirección de enlace local IPv6 tendría tu equipo con EUI-64?",
+             "getmac /v" if IS_WINDOWS else "ip link",
+             "fe80:: + tu MAC partida en dos con ff:fe en medio y el bit 0x02 del primer byte invertido.",
+             lambda c, n: _eui64(c), _same_ip),
+        Step("a_v6local", "¿Por qué prefijo empiezan todas las direcciones IPv6 de enlace local?",
+             "netsh interface ipv6 show addresses" if IS_WINDOWS else "ip -6 addr",
+             "Mira tus direcciones IPv6: hay una que siempre está.",
+             lambda c, n: "fe80", _same_prefix),
+    ]
+
+
 def grade(step: Step, answer: str, ctx: LearnContext, device_count: int = 0) -> Result:
     try:
         expected = step.expected(ctx, device_count)

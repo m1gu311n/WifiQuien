@@ -1,7 +1,7 @@
 # Manifiesto de winget (plantilla). Rellena <...> al publicar una versión y envíalo a microsoft/winget-pkgs
 # (ver docs/DISTRIBUCION.md). Esquema 1.6.0.
 PackageIdentifier: WifiQuien.WifiQuien
-PackageVersion: 0.7.0
+PackageVersion: 0.8.0
 DefaultLocale: es-ES
 ManifestType: version
 ManifestVersion: 1.6.0

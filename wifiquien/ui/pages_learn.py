@@ -108,10 +108,11 @@ class _Cards(QWidget):
 
 
 class _Practice(QWidget):
-    def __init__(self, main: "MainWindow"):
+    def __init__(self, main: "MainWindow", steps=None, file_stem: str = "practica-redes"):
         super().__init__()
         self.main = main
-        self.steps = practice.steps()
+        self.steps = steps if steps is not None else practice.steps()
+        self.file_stem = file_stem
         self.results: list[practice.Result] = []
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 10, 0, 0)
@@ -201,7 +202,7 @@ class _Practice(QWidget):
 
     def save(self) -> None:
         self.grade()
-        path, _ = QFileDialog.getSaveFileName(self, t("Guardar hoja"), "practica-redes.html", "HTML (*.html)")
+        path, _ = QFileDialog.getSaveFileName(self, t("Guardar hoja"), f"{self.file_stem}.html", "HTML (*.html)")
         if not path:
             return
         net = str(self.main.local.network) if self.main.local else ""
@@ -226,6 +227,8 @@ class _Practice(QWidget):
 
 
 class _Glossary(QWidget):
+    """Glosario básico + términos de nivel ASIR (marcados)."""
+
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
@@ -240,7 +243,11 @@ class _Glossary(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        items = learn.glossary_search(self.search.text())
+        from wifiquien.learn_asir import GLOSSARY_ASIR
+
+        q = self.search.text().strip().lower()
+        extra = [(k + " · ASIR", v) for k, v in GLOSSARY_ASIR.items() if not q or q in k.lower() or q in v.lower()]
+        items = sorted(learn.glossary_search(self.search.text()) + extra, key=lambda kv: kv[0].lower())
         if not items:
             self.view.setHtml(f"<p style='color:{theme.MUTED}'>{t('No hay ninguna palabra con eso.')}</p>")
             return
@@ -251,8 +258,9 @@ class _Glossary(QWidget):
 
 class LearnPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Aprender", "Redes explicadas con tu propia red como ejemplo. Pensado para SMR y ASIR, "
-                         "pero sirve para cualquiera.", scroll=False)
+        super().__init__("Aprender", "Redes explicadas con tu propia red como ejemplo. Nivel básico y SMR en "
+                         "«Fichas»; temario completo de ASIR (subnetting, VLSM, IPv6, servicios y seguridad) en "
+                         "la pestaña «ASIR».", scroll=False)
         self.main = main
         self.tabs = QTabWidget()
         self.cards = _Cards(main)
@@ -267,6 +275,10 @@ class LearnPage(Page):
         self.tabs.addTab(self.cards, "📘  " + t("Fichas"))
         self.tabs.addTab(self.practice, "🧪  " + t("Práctica guiada"))
         self.tabs.addTab(quiz_wrap, "✅  " + t("Test"))
+        from wifiquien.ui.pages_asir import AsirTab
+
+        self.asir = AsirTab(main)
+        self.tabs.addTab(self.asir, "🎓  " + t("ASIR"))
         self.tabs.addTab(_Glossary(), "🔤  " + t("Glosario"))
         from wifiquien.ui.pages_extra import LabTab, PcapTab, TeacherTab
 
@@ -279,7 +291,8 @@ class LearnPage(Page):
         self.lay.addWidget(self.tabs, 1)
 
     def show_tab(self, name) -> None:
-        widget = {"lab": self.lab, "pcap": self.pcap, "teacher": self.teacher, "practice": self.practice}.get(name)
+        widget = {"lab": self.lab, "pcap": self.pcap, "teacher": self.teacher, "practice": self.practice,
+                  "asir": self.asir}.get(name)
         if widget is not None:
             self.tabs.setCurrentWidget(widget)
         elif isinstance(name, int):
@@ -287,4 +300,5 @@ class LearnPage(Page):
 
     def refresh(self) -> None:
         self.cards.refresh()
+        self.asir.refresh()
         self.lab.refresh()

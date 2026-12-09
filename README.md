@@ -1,4 +1,4 @@
-# WifiQuién 0.7.0 (beta)
+# WifiQuién 0.8.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -16,7 +16,9 @@ Performance, Device Intelligence, detección de anomalías, diagnóstico que sep
 programados, multi-red, bloqueos con ámbito real y verificado, bloqueos programados, OpenWrt (experimental) y
 WifiQuién Gateway para control real. La 0.7.0 añade consumo por aparato y panel web en el gateway, routers
 Fritz!Box, MikroTik y UniFi (experimentales), optimizador del wifi con mapa de cobertura y un asistente con IA
-opcional que nunca envía nada sin que lo veas antes.
+opcional que nunca envía nada sin que lo veas antes. La 0.8.0 lleva **Aprender** al nivel del ciclo de ASIR:
+temario de PAR, SRI y SAD con tu red como ejemplo, subnetting y VLSM, ejercicios que se corrigen solos, casos
+prácticos de averías y banco de preguntas tipo examen.
 Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
@@ -102,12 +104,14 @@ banda en tiempo real, alertas y actividad recientes y recomendaciones ordenadas.
   comprobaciones automáticas (cifrado, Telnet, FTP, panel sin cifrar, UPnP, gestión remota) y
   checklist guiado. Nunca prueba contraseñas ni cambia nada.
 
-**Aprender** (pensado para SMR/ASIR)
+**Aprender** (nivel básico, SMR y, desde la 0.8.0, ASIR)
 - 14 fichas con tu propia red como ejemplo (nuevas en 0.3.0: NAT, DNS a fondo, IPv6, VLAN y
   bandas/canales del wifi), cada una con un comando para comprobarlo tú.
 - **Práctica guiada** (nuevo en 0.3.0): 11 preguntas que se responden mirando tu propia red
   (tu IP, máscara, puerta de enlace, broadcast…) con corrección y **hoja de práctica** para entregar.
-- Test de repaso y **glosario** con buscador (34 términos).
+- Test de repaso y **glosario** con buscador (34 términos básicos + 27 de ASIR).
+- **ASIR** (nuevo en 0.8.0): temario de 22 fichas por módulos, subnetting, VLSM, IPv6, ejercicios que se
+  corrigen solos, práctica con tu red, casos prácticos, test de 49 preguntas y chuleta de comandos.
 
 **Informes**
 - Informe completo de la red en **PDF** o HTML (nuevo en 0.3.0: velocidad, latencia, DHCP, DNS,
@@ -119,6 +123,33 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.8.0: Aprender a nivel ASIR
+
+El modo Aprender ya servía para SMR; ahora cubre de verdad el ciclo de **ASIR** (Administración de Sistemas
+Informáticos en Red) en una pestaña nueva, **Aprender → ASIR**:
+
+- **Temario de 22 fichas** de los tres módulos de redes del ciclo, con tu red como ejemplo siempre que se puede:
+  **PAR** (modelos OSI/TCP-IP, subnetting con tu propia red en binario, VLSM y sumarización, Ethernet y switching,
+  VLAN y troncales, STP, enrutamiento y distancia administrativa, TCP/UDP, IPv6 con la EUI-64 de tu MAC, wifi
+  profesional y 802.1X), **SRI** (DHCP a fondo con DORA y relay, DNS con zonas y registros, HTTP/HTTPS, correo,
+  acceso remoto, NAT/PAT y proxy) y **SAD** (cortafuegos con nftables, VPN, alta disponibilidad, monitorización con
+  SNMP y syslog, ataques de capa 2 y sus defensas, auditoría y legalidad). Cada ficha trae un comando para probarlo.
+- **Subnetting**: calculadora IPv4 que enseña el cálculo en binario (red, broadcast, rango, wildcard, tipo y clase
+  histórica), división en subredes, **planificador VLSM** y herramienta **IPv6** (comprimir, expandir, tipo y EUI-64).
+- **Ejercicios ilimitados que se corrigen solos** (15 tipos: red, broadcast, rango, equipos, máscara, wildcard,
+  prefijo para N equipos, subred número N, misma subred, tipo de dirección, VLSM, IPv6 comprimir/expandir/EUI-64).
+  Con el mismo **número de examen** salen los mismos ejercicios, así que el profesor puede repartir un número y
+  recoger las notas en el **Modo profesor**. Hoja HTML para entregar.
+- **Práctica ASIR** con los datos de tu red: dirección de red, máscara en binario, wildcard, subredes, si la puerta
+  de enlace está en tu subred, clase histórica y la IPv6 EUI-64 de tu MAC.
+- **10 casos prácticos** de averías reales (APIPA, puerta de enlace fuera de la subred, DNS, IP duplicada, bucle de
+  capa 2, DHCP falso, MTU en la VPN, troncal sin la VLAN, puerto filtrado, CGNAT) con diagnóstico y solución.
+- **Test ASIR** con un banco de 49 preguntas tipo examen, filtrable por módulo.
+- **Chuleta de comandos** Windows / Linux / Cisco IOS con buscador y **glosario** ampliado con 27 términos de ASIR.
+- Nueva orden **`wifiquien subred`**: calculadora de subredes y VLSM en la línea de órdenes, sin tocar la red.
+
+Todo se calcula en local con la biblioteca estándar de Python; nada se envía a Internet.
 
 ### Nuevo en la 0.7.0
 
@@ -217,6 +248,8 @@ global con **Ctrl+K** (aparatos, páginas y acciones), resumen en el icono de la
 py -m pip install PySide6
 py -m wifiquien update-oui      # una vez: descarga la base de fabricantes
 py -m wifiquien gui             # la ventana
+py -m wifiquien subred 192.168.1.130/26 --dividir 28           # calculadora de subredes (0.8.0)
+py -m wifiquien subred 192.168.10.0/24 --vlsm Ventas:60 Dir:12  # reparto VLSM (0.8.0)
 ```
 
 ## Crear los ejecutables
@@ -319,7 +352,9 @@ wifiquien/
   wol.py           Wake-on-LAN
   report.py        informe HTML y PDF de la red
   learn.py         fichas, test de repaso y glosario
-  practice.py      práctica guiada y hoja de práctica
+  practice.py      práctica guiada y hoja de práctica (básica y ASIR)
+  learn_asir.py    temario ASIR, banco de preguntas, casos prácticos y comandos (0.8.0)
+  subnetting.py    calculadora IPv4/IPv6, VLSM y ejercicios reproducibles (0.8.0)
   i18n.py          traducción (español / inglés); i18n_en.py con los textos en inglés
   util.py          utilidades compartidas («visto hace X»)
   db.py            SQLite: dispositivos, escaneos, historial, alertas, auditorías, tráfico y bloqueos

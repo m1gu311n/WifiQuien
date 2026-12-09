@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.7.0
+# Guía de WifiQuién 0.8.0
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -582,6 +582,28 @@ Para entender tu red:
 - test de repaso y glosario;
 - práctica guiada y hoja de práctica (útil para clase).
 
+#### Nivel ASIR (0.8.0)
+
+La pestaña **Aprender → ASIR** está pensada para el ciclo de Administración de Sistemas Informáticos en Red:
+
+- **Temario**: 22 fichas de los módulos PAR, SRI y SAD. Elige el módulo arriba. Las fichas usan tus datos reales
+  (tu IP en binario, tus subredes al prestar 2 bits, la EUI-64 de tu MAC, tus servidores DNS…) y terminan con un
+  comando para comprobarlo en PowerShell, Linux o Cisco IOS.
+- **Subnetting**: escribe `192.168.1.130/26` (o pulsa **Mi red**) y verás red, broadcast, rango, wildcard, tipo y
+  el cálculo en binario; **Dividir** parte la red en subredes del prefijo que elijas. El **planificador VLSM** reparte
+  una red entre departamentos de mayor a menor. La **herramienta IPv6** comprime, expande y calcula la EUI-64.
+- **Ejercicios**: elige el tipo, el número de examen y cuántos quieres, y pulsa **Generar**. **Corregir** pone nota y
+  da una pista en los fallos; **Ver soluciones** enseña todo. Con el mismo número salen siempre los mismos
+  ejercicios: el profesor reparte un número y el alumnado entrega el `.json` («Exportar para el profesor»), que se
+  corrige en **Modo profesor** como las prácticas guiadas.
+- **Práctica ASIR**: como la práctica guiada, pero con cálculos de nivel ASIR sobre tu red.
+- **Casos prácticos**: diez averías con los datos que verías en la realidad; eliges la causa y te explica por qué y
+  cómo se arregla.
+- **Test ASIR**: preguntas tipo examen al azar, del módulo que quieras.
+- **Comandos**: equivalencias Windows / Linux / Cisco IOS; doble clic para copiar.
+
+Nada de esto escanea ni envía nada: es cálculo local.
+
 ---
 
 ## 9. Extras
@@ -678,6 +700,8 @@ py -m wifiquien informe       # informe .html o .pdf
 py -m wifiquien equipo        # seguridad de este equipo
 py -m wifiquien calidad       # pérdida y jitter de la línea
 py -m wifiquien pcap archivo.pcap   # explicar una captura
+py -m wifiquien subred 192.168.1.130/26 --dividir 28   # calculadora de subredes
+py -m wifiquien subred 192.168.10.0/24 --vlsm Ventas:60 Direccion:12   # reparto VLSM
 py -m wifiquien --help        # todas las órdenes
 ```
 

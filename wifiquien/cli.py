@@ -502,6 +502,54 @@ def cmd_trafico(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def cmd_subred(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import subnetting
+
+    try:
+        if args.vlsm:
+            needs = []
+            for item in args.vlsm:
+                name, _, hosts = item.rpartition(":")
+                if not hosts.isdigit():
+                    raise ValueError(f"«{item}»: usa nombre:equipos, por ejemplo Ventas:28")
+                needs.append((name or f"Subred {len(needs) + 1}", int(hosts)))
+            plan = subnetting.vlsm(args.red, needs)
+            print(f"VLSM sobre {plan.base}:")
+            for r in plan.rows:
+                print(f"  {r.name:<18} {r.needed:>5} equipos  {r.network}/{r.prefix:<3} "
+                      f"{r.first} - {r.last}  broadcast {r.broadcast}  (caben {r.capacity})")
+            print("  Libre: " + (", ".join(plan.free) or "nada"))
+            return 0
+        if ":" in args.red and args.red.count(".") == 0:
+            i6 = subnetting.ipv6_info(args.red)
+            print(f"Comprimida: {i6.compressed}")
+            print(f"Expandida:  {i6.exploded}")
+            print(f"Tipo:       {i6.kind}")
+            if i6.network:
+                print(f"Red:        {i6.network}")
+            return 0
+        i = subnetting.ipv4_info(args.red)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Red:          {i.network}/{i.prefix}")
+    print(f"Máscara:      {i.netmask}")
+    print(f"Wildcard:     {i.wildcard}")
+    print(f"Broadcast:    {i.broadcast}")
+    print(f"Equipos:      {i.first} - {i.last} ({i.hosts})")
+    print(f"Tipo:         {i.kind} (clase histórica {i.klass})")
+    print(f"IP binario:   {i.ip_bits}")
+    print(f"Máscara bin.: {i.mask_bits}")
+    if args.dividir:
+        subs = subnetting.split(f"{i.network}/{i.prefix}", args.dividir)
+        print(f"Dividida en /{args.dividir}: {len(subs)} subredes")
+        for n, sub_net in enumerate(subs[:64], 1):
+            print(f"  {n:>3}. {sub_net}  broadcast {sub_net.broadcast_address}")
+        if len(subs) > 64:
+            print(f"  … y {len(subs) - 64} más")
+    return 0
+
+
 def cmd_gui(args: argparse.Namespace, store: Store) -> int:
     store.close()
     from wifiquien.gui import main as gui_main
@@ -587,6 +635,11 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("archivo")
     pc.add_argument("--limite", type=int, default=30, help="Paquetes a mostrar (por defecto 30)")
     pc.set_defaults(func=cmd_pcap)
+    sn = sub.add_parser("subred", help="Calculadora de subredes (IPv4/IPv6) y VLSM, sin tocar la red")
+    sn.add_argument("red", help="192.168.1.130/26, 10.0.0.0 255.255.0.0 entre comillas o una IPv6")
+    sn.add_argument("--dividir", type=int, metavar="PREFIJO", help="Divide la red en subredes de ese prefijo")
+    sn.add_argument("--vlsm", nargs="+", metavar="NOMBRE:EQUIPOS", help="Reparte la red con VLSM")
+    sn.set_defaults(func=cmd_subred)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)

@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.7.0)
+# WifiQuién: arquitectura técnica (0.8.0)
 
 ## Tecnología
 
@@ -61,6 +61,8 @@ wifiquien/
   lab.py            red simulada para clase (0.5.0)
   pcap.py           lector de .pcap/.pcapng con explicación en español (0.5.0)
   teacher.py        exportar, importar y corregir prácticas (0.5.0)
+  subnetting.py     calculadora IPv4/IPv6, VLSM y ejercicios con semilla (0.8.0)
+  learn_asir.py     temario ASIR (PAR, SRI, SAD), preguntas, casos y comandos (0.8.0)
   mqtt.py           cliente MQTT 3.1.1 mínimo y mensajes de Home Assistant (0.5.0)
   secret.py         secretos cifrados con DPAPI en Windows (0.5.0)
   i18n_extra.py     catalán, gallego, euskera y portugués (0.5.0, parcial)
@@ -216,6 +218,23 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
   `claude-opus-5-5`, *fallback* de servidor por defecto, resumen anonimizado con `scrub`) y **aviso de versiones**
   (`updates.py`, solo enlaza a `github.com/m1gu311n/WifiQuien`).
 - **Prueba en Linux real**: `.github/workflows/gateway-linux.yml` + `tests/linux/gateway_netns.sh`.
+
+### 0.8.0: Aprender a nivel ASIR
+
+- **`subnetting.py`**: todo con `ipaddress` de la biblioteca estándar. `ipv4_info` (incluye /31 según RFC 3021 y
+  /32), `vlsm` (de mayor a menor, cada subred alineada a su tamaño, `ValueError` si no cabe), `eui64_link_local`
+  (EUI-64 modificado, RFC 4291) e `ipv6_info` (forma canónica RFC 5952). Los ejercicios se generan con
+  `random.Random(semilla)`: misma semilla y tipos → mismo examen. `grade` acepta formatos equivalentes (/24 o
+  255.255.255.0, «65.534», «Sí»/«si»…), salvo en IPv6 comprimida, donde se exige la forma canónica.
+- **`learn_asir.py`**: `cards(ctx)` usa los datos reales de `LearnContext` (subredes, EUI-64, DNS), `BANK` de
+  preguntas con módulo, `CASES` de averías, `COMMANDS` y `GLOSSARY_ASIR`. Las pruebas comprueban que las preguntas
+  de cálculo coinciden con la calculadora.
+- **`practice.asir_steps()`** reutiliza el motor de la práctica guiada; los ejercicios y la práctica se exportan con
+  el mismo formato de `teacher.py`, así que el modo profesor los corrige sin cambios.
+- **Interfaz**: `ui/pages_asir.py` (pestaña ASIR con siete subpestañas). `QuizWidget` acepta ahora una fuente de
+  preguntas. Textos de interfaz en inglés en `i18n_en08.py`; el temario se queda en español, que es el idioma del
+  ciclo.
+- **CLI**: `wifiquien subred` (calculadora, `--dividir`, `--vlsm`).
 
 ## Qué es real, qué es estimación y qué no está disponible
 
