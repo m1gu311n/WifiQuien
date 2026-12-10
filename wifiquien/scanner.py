@@ -66,7 +66,7 @@ def ping(ip: str, timeout_ms: int = 600) -> bool:
     return "ttl=" in out.lower()
 
 
-_PING_TIME = re.compile(r"(?:time|tiempo)\s*([=<])\s*(\d+(?:[.,]\d+)?)\s*ms", re.I)
+_PING_TIME = re.compile(r"(?:time|tiempo)\s*([=<])\s*(\d+(?:[.,]\d+)?)\s*ms?\b", re.I)
 
 
 def parse_ping_ms(output: str) -> float | None:

@@ -557,6 +557,139 @@ def cmd_gui(args: argparse.Namespace, store: Store) -> int:
     return gui_main(minimized=args.minimized)
 
 
+def _local_net() -> str | None:
+    try:
+        return str(detect().network)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cmd_ping(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import netdiag
+
+    host = netdiag.valid_target(args.destino)
+    sess = netdiag.PingSession(host, args.veces, args.intervalo)
+    print(f"Ping a {host}: {sess.count} veces cada {sess.interval:g} s (Ctrl+C para parar)")
+    try:
+        while not sess.done:
+            r = sess.step()
+            if r:
+                print(f"  {r.ms:g} ms" if r.ok else f"  {r.error}")
+            if not sess.done:
+                import time
+
+                time.sleep(sess.interval)
+    except KeyboardInterrupt:
+        sess.stop()
+    st = sess.stats()
+    f = lambda v: "—" if v is None else f"{v:g}"  # noqa: E731
+    print(f"{st.received}/{st.sent} respuestas · pérdida {st.loss_pct:g} % · min {f(st.min_ms)} / media "
+          f"{f(st.avg_ms)} / max {f(st.max_ms)} ms · jitter {f(st.jitter_ms)} ms")
+    return 0 if st.received else 1
+
+
+def cmd_traza(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import netdiag
+
+    res = netdiag.traceroute(netdiag.valid_target(args.destino), args.saltos)
+    if res.error:
+        print(res.error)
+        return 1
+    for h in res.hops:
+        print(f"  {h.n:>2}  {h.ip or '*':<40} " + (", ".join(f"{x:g} ms" for x in h.times_ms) or "*"))
+    print(f"{'Llega' if res.reached else 'No llega'} al destino en {len(res.hops)} saltos ({res.elapsed:.1f} s)")
+    return 0 if res.reached else 1
+
+
+def cmd_resolver(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import netdiag
+    import ipaddress
+
+    q = netdiag.valid_target(args.nombre)
+    try:
+        ipaddress.ip_address(q)
+        r = netdiag.reverse(q)
+    except ValueError:
+        r = netdiag.resolve(q)
+    print(f"{r.query}: " + (", ".join(r.answers) if r.answers else r.error) + f" ({r.elapsed * 1000:.0f} ms)")
+    return 0 if r.answers else 1
+
+
+def cmd_tcp(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import netdiag
+
+    try:
+        r = netdiag.tcp_check(args.ip, args.puerto, _local_net())
+    except netdiag.OutOfScope as exc:
+        print(exc)
+        return 2
+    print(f"{r.target}:{r.port} → {r.state}" + (f" {r.ms:g} ms" if r.ms is not None else "")
+          + (f" · {r.error}" if r.error else ""))
+    return 0 if r.state == "abierto" else 1
+
+
+def cmd_agente(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import messenger, paths, secret
+
+    ok = secret.available()
+    state = messenger.AgentState(paths.data_dir() / "agente.json", secret.protect if ok else None,
+                                 secret.unprotect if ok else None)
+    if args.revocar:
+        state.revoke(args.revocar)
+        print("Revocado.")
+        return 0
+    if args.lista:
+        for sid, s in state.senders.items():
+            print(f"{sid}  {s['name']}")
+        for m in state.inbox[-20:]:
+            print(f"{m['at']} · {m.get('sender_name', '')} · {m['kind']} · {m.get('title') or m.get('text', '')}")
+        return 0
+
+    def show(rec: dict) -> None:
+        print(f"\n[{rec['at']}] {messenger.KINDS.get(rec['kind'], rec['kind'])} de {rec['sender_name']}: "
+              f"{rec.get('title') or ''} {rec.get('text') or ''}" + (f" (cuándo: {rec['when']})" if rec.get("when")
+                                                                      else ""))
+        if rec["kind"] == messenger.KIND_AUTH:
+            ans = input("¿Lo autorizas? [s/N] ").strip().lower()
+            state.answer(rec["id"], ans in ("s", "si", "sí", "y", "yes"))
+
+    agent = messenger.Agent(state, args.nombre or "WifiQuién", on_message=show)
+    port = agent.start(args.escucha, args.puerto)
+    print(f"Agente WifiQuién escuchando en el puerto {port} (solo acepta peticiones de la red local).")
+    if not args.sin_codigo:
+        print(f"Código de emparejamiento: {agent.start_pairing()} (vale 5 minutos y una sola vez)")
+    print("Ctrl+C para parar. Usa --lista para ver remitentes y --revocar ID para quitar uno.")
+    try:
+        import time
+
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        agent.stop()
+    return 0
+
+
+def cmd_actualizar(args: argparse.Namespace, store: Store) -> int:
+    from wifiquien import paths, updater
+
+    mode = updater.install_mode()
+    rel = updater.latest()
+    if not rel.newer:
+        print(f"Tienes la última versión ({rel.version}).")
+        return 0
+    print(f"Hay una versión nueva: {rel.version}.")
+    if mode != "instalada":
+        print(updater.manual_steps(mode))
+        return 0
+    if not args.si and input("¿Descargar e instalar ahora? [s/N] ").strip().lower() not in ("s", "si", "sí"):
+        return 0
+    _rel, path = updater.prepare(paths.data_dir() / "actualizaciones",
+                                 progress=lambda d, n: print(f"\r  {d // 1_000_000} MB", end=""))
+    print("\nSHA256 verificado. Lanzando el instalador…")
+    updater.launch_installer(path)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="wifiquien", description=f"{APP_NAME}: mira quién está en tu wifi.")
     p.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -640,6 +773,33 @@ def build_parser() -> argparse.ArgumentParser:
     sn.add_argument("--dividir", type=int, metavar="PREFIJO", help="Divide la red en subredes de ese prefijo")
     sn.add_argument("--vlsm", nargs="+", metavar="NOMBRE:EQUIPOS", help="Reparte la red con VLSM")
     sn.set_defaults(func=cmd_subred)
+    pg = sub.add_parser("ping", help="Ping (una vez o continuo) con pérdida, latencia y jitter")
+    pg.add_argument("destino")
+    pg.add_argument("--veces", type=int, default=4, help="De 1 a 500 (por defecto 4)")
+    pg.add_argument("--intervalo", type=float, default=1.0, help="Segundos entre pings, de 0,5 a 60")
+    pg.set_defaults(func=cmd_ping)
+    tz = sub.add_parser("traza", help="Traceroute: saltos hasta un destino")
+    tz.add_argument("destino")
+    tz.add_argument("--saltos", type=int, default=15, help="Máximo de saltos (hasta 30)")
+    tz.set_defaults(func=cmd_traza)
+    rs = sub.add_parser("resolver", help="Resolución DNS de un nombre o nombre de una IP")
+    rs.add_argument("nombre")
+    rs.set_defaults(func=cmd_resolver)
+    tc = sub.add_parser("tcp", help="Prueba de conexión TCP a un aparato de tu red")
+    tc.add_argument("ip")
+    tc.add_argument("puerto", type=int)
+    tc.set_defaults(func=cmd_tcp)
+    ag = sub.add_parser("agente", help="Recibir avisos de otros equipos WifiQuién de tu red (voluntario)")
+    ag.add_argument("--nombre", help="Nombre con el que te ven")
+    ag.add_argument("--puerto", type=int, default=8791)
+    ag.add_argument("--escucha", default="0.0.0.0", help="Dirección local donde escuchar")
+    ag.add_argument("--sin-codigo", action="store_true", help="No mostrar código de emparejamiento")
+    ag.add_argument("--lista", action="store_true", help="Ver remitentes emparejados y últimos avisos")
+    ag.add_argument("--revocar", metavar="ID", help="Quitar un remitente")
+    ag.set_defaults(func=cmd_agente)
+    up = sub.add_parser("actualizar", help="Buscar e instalar la última versión (verifica SHA256)")
+    up.add_argument("--si", action="store_true", help="No preguntar antes de instalar")
+    up.set_defaults(func=cmd_actualizar)
     g = sub.add_parser("gui", help="Abre la ventana")
     g.add_argument("--minimized", action="store_true", help="Arrancar en la bandeja del sistema")
     g.set_defaults(func=cmd_gui)

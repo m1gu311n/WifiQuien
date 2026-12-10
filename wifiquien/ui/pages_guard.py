@@ -832,6 +832,8 @@ class AccessPage(Page):
         dlg = BlockDialog(self, pc, adapter)
         if not dlg.exec():
             return
+        if not m.authorize_admin(self, f"{t('Bloquear')} {pc.device.display_name}"):
+            return
         status = access.request_block(m.store, net, pc, adapter, dlg.reason.text())
         m.alerts.raise_alert(net, A.CAT_ACCESS, A.INFO, f"{t('Bloqueo registrado')}: {pc.device.display_name}",
                              device_key=pc.device.key, detail=f"MAC {pc.device.mac}",

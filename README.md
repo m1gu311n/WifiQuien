@@ -1,4 +1,4 @@
-# WifiQuién 0.8.3 (beta)
+# WifiQuién 0.9.0 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -126,6 +126,33 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.9.0: centro de control de cada aparato
+
+- **Ficha del aparato con tres pestañas nuevas.** *Diagnóstico*: ping (una vez o continuo, hasta 500 con
+  intervalo de 0,5 a 60 s, con pérdida, mínimo/media/máximo y jitter), traceroute, DNS y nombre del equipo, prueba
+  TCP a un puerto y disponibilidad; con tiempos y errores reales. *Mensajes*: avisos a otros equipos de tu red.
+  *Control*: los cuatro tipos de acción bien separados (bloqueo de asociación wifi, bloqueo de Internet, bloqueo de
+  tráfico LAN y desconexión administrativa) con «Disponible / No disponible» según tu router y el porqué.
+- **Panel lateral** en Dispositivos con los datos del aparato seleccionado y acciones rápidas, y más entradas en
+  el menú del botón derecho.
+- **Desconexión administrativa** (expulsar sin bloquear) en OpenWrt (`hostapd del_client`) y UniFi (`kick-sta`),
+  ambos experimentales.
+- **Network Messenger:** avisos de texto, mantenimiento, administración, solicitudes de autorización (con respuesta)
+  y desconexiones programadas. Solo llegan a equipos que tengan el **agente WifiQuién** encendido (Ajustes →
+  Recibir avisos, o `wifiquien agente`) y te hayan emparejado con su código. El receptor puede activar «No
+  molestar», apagarlo o revocar remitentes. No se manda nada «a una IP» sin algo que lo reciba.
+- **PIN de administración** opcional para bloquear, pausar, desconectar y enviar avisos de administración (se guarda
+  solo un hash PBKDF2).
+- **Botón «Actualizar ahora»** (Preferencias → Nuevas versiones): descarga el instalador oficial de GitHub,
+  comprueba su SHA256 y se instala y reabre solo. También `wifiquien actualizar`.
+- **Número de serie del router** en la página Router y en la ficha del router: si el router lo anuncia por UPnP se
+  muestra; si no, se puede escribir a mano desde la pegatina. No va en los informes.
+- **ZTE F6640:** investigada su compatibilidad; no hay API oficial, así que sigue en modo guiado. Detalle y
+  alternativas en [docs/ZTE_F6640.md](docs/ZTE_F6640.md).
+- Corregido: en Windows en español, los aparatos que respondían en menos de 1 ms (`tiempo<1m`) salían como «sin
+  respuesta».
+- Línea de órdenes: `ping`, `traza`, `resolver`, `tcp`, `agente` y `actualizar`.
 
 ### Nuevo en la 0.8.3: auditoría completa
 

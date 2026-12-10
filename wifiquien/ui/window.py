@@ -7,12 +7,12 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QProgressBar, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QMessageBox, QProgressBar, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from wifiquien import (
@@ -20,6 +20,7 @@ from wifiquien import (
     oui, privacy, public_ip, report, router_check, routers, secret, security, upnp, wifi_quality,
 )
 from wifiquien import analytics as AN, anomaly, device_intel, netreport, schedules
+from wifiquien.adminauth import AdminSession
 from wifiquien.db import Store, StoredDevice
 from wifiquien.i18n import t
 from wifiquien.net import LocalNetwork, detect
@@ -101,10 +102,33 @@ def _scan_job(progress=None):
     return local, found, v6
 
 
+class _StoreProxy:
+    """La base de datos activa (cambia en el modo laboratorio)."""
+
+    def __init__(self, main):
+        self.main = main
+
+    def get_setting(self, k, d=None):
+        return self.main.store.get_setting(k, d)
+
+    def set_setting(self, k, v):
+        self.main.store.set_setting(k, v)
+
+
+class _AgentBridge(QObject):
+    """Pasa los avisos que recibe el agente (hilo del servidor) al hilo de la interfaz."""
+    received = Signal(dict)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, minimized: bool = False) -> None:
         super().__init__()
         self.store = Store()
+        self.admin = AdminSession(_StoreProxy(self))
+        self.agent = None
+        self.agent_tokens: dict[str, str] = {}
+        self._agent_bridge = _AgentBridge()
+        self._agent_bridge.received.connect(self._on_agent_message)
         i18n.set_language(self.store.get_setting("language", "es"))
         self.local: LocalNetwork | None = None
         self.devices: list[StoredDevice] = []
@@ -402,6 +426,10 @@ class MainWindow(QMainWindow):
                 self.run_wizard()
         self.start_scan(background=self._start_minimized)
         run_in_thread(self, wifi_quality.status, on_done=self.on_wifi_status, on_fail=lambda _m: None)
+        if self.store.get_setting("agent_enabled", "0") == "1":
+            err = self.start_agent()
+            if err:
+                self.notify(APP_NAME, err, warning=True)
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if not self._quitting and self.alerts_enabled() and self.tray:
@@ -416,6 +444,7 @@ class MainWindow(QMainWindow):
         self.scan_timer.stop()
         self.monitor_timer.stop()
         self.traffic.stop()
+        self.stop_agent()
         wait_all_threads(2000)
         self.store.close()
         if self.tray:
@@ -537,14 +566,83 @@ class MainWindow(QMainWindow):
                 self.devices[i] = f
         self.refresh_all()
 
-    def open_device(self, key: str | None) -> None:
+    def open_device(self, key: str | None, tab: str | None = None) -> None:
         if not key:
             return
         dev = next((d for d in self.devices if d.key == key), None)
         if dev is None and self.local:
             dev = self.store.device(str(self.local.network), key)
         if dev:
-            DeviceDialog(self, dev).exec()
+            DeviceDialog(self, dev, tab).exec()
+
+    # ------------------------------------------------------------ administración
+    def authorize_admin(self, parent, what: str) -> bool:
+        """Pide el PIN de administración si hay uno y la sesión está bloqueada."""
+        if self.admin.unlocked:
+            return True
+        pin, ok = QInputDialog.getText(parent, APP_NAME, f"{t('PIN de administración para')}: {what}",
+                                       QLineEdit.Password)
+        if not ok:
+            return False
+        try:
+            good = self.admin.unlock(pin)
+        except PermissionError as exc:
+            QMessageBox.warning(parent, APP_NAME, t(str(exc)))
+            return False
+        if not good:
+            QMessageBox.warning(parent, APP_NAME, t("PIN incorrecto."))
+        return good
+
+    def confirm_admin(self, parent, title: str, text: str) -> bool:
+        """Confirmación explícita + PIN (si lo hay) para acciones que afectan a otros aparatos."""
+        if QMessageBox.question(parent, title, text, QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes:
+            return False
+        return self.authorize_admin(parent, title)
+
+    # ------------------------------------------------------------ agente receptor de avisos
+    def start_agent(self) -> str | None:
+        """Enciende el agente dentro de la app. Devuelve un error legible o None."""
+        from wifiquien import messenger, paths
+
+        if self.agent:
+            return None
+        state = messenger.AgentState(paths.data_dir() / "agente.json",
+                                     secret.protect if secret.available() else None,
+                                     secret.unprotect if secret.available() else None)
+        name = self.store.get_setting("agent_name", "") or self.store.get_setting("messenger_sender_name", "") \
+            or APP_NAME
+        agent = messenger.Agent(state, name, on_message=self._agent_bridge.received.emit)
+        try:
+            agent.start("0.0.0.0", messenger.PORT)
+        except OSError as exc:
+            return f"{t('No se pudo abrir el puerto')} {messenger.PORT}: {exc}"
+        self.agent = agent
+        return None
+
+    def stop_agent(self) -> None:
+        if self.agent:
+            self.agent.stop()
+            self.agent = None
+
+    def _on_agent_message(self, rec: dict) -> None:
+        from wifiquien import messenger
+
+        kind = t(messenger.KINDS.get(rec.get("kind"), ""))
+        who = rec.get("sender_name") or APP_NAME
+        when = f" ({rec['when'].replace('T', ' ')})" if rec.get("when") else ""
+        title = f"{kind} · {who}"
+        body = (rec.get("title") or "") + (": " if rec.get("title") and rec.get("text") else "") + \
+            (rec.get("text") or "") + when
+        self.notify(title, body[:250], warning=rec.get("kind") == messenger.KIND_DISCONNECT)
+        if rec.get("kind") == messenger.KIND_AUTH and self.agent:
+            r = QMessageBox.question(self, title, f"{body}\n\n{t('¿Lo autorizas?')}",
+                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            self.agent.state.answer(rec["id"], r == QMessageBox.Yes)
+        for page in ("settings",):
+            pg = self.pages.get(page)
+            if hasattr(pg, "refresh_agent"):
+                pg.refresh_agent()
 
     # ------------------------------------------------------------ pintar
     def refresh_all(self) -> None:

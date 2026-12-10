@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 INFO, STATS, STATUS, DISCOVERY, ACCESS = "info", "estadisticas", "estado", "descubrimiento", "control_acceso"
 PAUSE, RATE_LIMIT, DNS_FILTER, REMOTE_SCHEDULES = "pausa", "limite_velocidad", "filtro_dns", "horarios_remotos"
+DISCONNECT = "desconexion"
 
 # ámbito de un bloqueo: NO son equivalentes. Un filtro MAC del wifi no bloquea el cable (Ethernet).
 SCOPE_WIFI, SCOPE_INTERNET, SCOPE_FULL, SCOPE_PAUSE = "wifi", "internet", "red_completa", "pausa"
@@ -47,8 +48,54 @@ CAPABILITY_LABEL = {
     RATE_LIMIT: "Limitar la velocidad de un aparato",
     DNS_FILTER: "Filtrar dominios (DNS)",
     REMOTE_SCHEDULES: "Horarios que se cumplen aunque WifiQuién esté cerrado",
+    DISCONNECT: "Desconexión administrativa (expulsar sin bloquear)",
 }
-ALL_CAPABILITIES = [INFO, STATS, STATUS, DISCOVERY, ACCESS, PAUSE, RATE_LIMIT, DNS_FILTER, REMOTE_SCHEDULES]
+ALL_CAPABILITIES = [INFO, STATS, STATUS, DISCOVERY, ACCESS, PAUSE, RATE_LIMIT, DNS_FILTER, REMOTE_SCHEDULES,
+                    DISCONNECT]
+
+# Las cuatro operaciones de control: NO son intercambiables.
+OP_WIFI_BLOCK, OP_INTERNET_BLOCK, OP_LAN_BLOCK, OP_DISCONNECT = "bloqueo_wifi", "bloqueo_internet", "bloqueo_lan", \
+    "desconexion"
+OPERATIONS = {
+    OP_WIFI_BLOCK: ("Bloqueo de asociación wifi",
+                    "El router rechaza que el aparato se conecte al wifi (filtro MAC). No afecta a un aparato por "
+                    "cable y dura hasta que lo quites."),
+    OP_INTERNET_BLOCK: ("Bloqueo de acceso a Internet",
+                        "El aparato sigue en tu red (impresoras, el móvil…), pero no sale a Internet. Sigue "
+                        "apareciendo en el escaneo."),
+    OP_LAN_BLOCK: ("Bloqueo de tráfico LAN",
+                   "Sin Internet ni acceso al router/gateway. Solo lo hace WifiQuién Gateway (nftables)."),
+    OP_DISCONNECT: ("Desconexión administrativa",
+                    "El punto de acceso echa al aparato una vez, por su API de administración. NO lo bloquea: "
+                    "puede volver a conectarse en segundos. Útil para que coja otra banda o renueve su IP."),
+}
+OP_SCOPE = {OP_WIFI_BLOCK: SCOPE_WIFI, OP_INTERNET_BLOCK: SCOPE_INTERNET, OP_LAN_BLOCK: SCOPE_FULL}
+
+
+def operations(adapter) -> list[tuple[str, str, str, bool, str]]:
+    """(código, nombre, qué hace, ¿disponible?, cómo / por qué no) para mostrar en la ficha del aparato."""
+    out = []
+    applied = adapter.scopes() if adapter else set()
+    guided = adapter.guided_scopes() if adapter else set()
+    for op, (name, what) in OPERATIONS.items():
+        if op == OP_DISCONNECT:
+            ok = bool(adapter) and adapter.supports(DISCONNECT)
+            how = (f"Por la API de {adapter.name}." if ok else
+                   "Tu router no tiene una API documentada para expulsar un aparato. Alternativa: reinicia el wifi "
+                   "desde su panel o cambia la contraseña.")
+        else:
+            scope = OP_SCOPE[op]
+            ok = scope in applied
+            if ok:
+                how = f"WifiQuién lo aplica con {adapter.name} y comprueba el resultado."
+            elif scope in guided:
+                how = "Guiado: lo haces tú en el panel del router y WifiQuién comprueba después si ha funcionado."
+            elif op == OP_LAN_BLOCK:
+                how = "Necesita WifiQuién Gateway (un equipo Linux entre tus aparatos y el router)."
+            else:
+                how = "No disponible con tu router. Alternativas: WifiQuién Gateway, OpenWrt o el control parental de su app."
+        out.append((op, name, what, ok, how))
+    return out
 
 
 class NotSupported(Exception):
@@ -122,6 +169,13 @@ class RouterAdapter:
     def blocked(self) -> list[str]:
         raise NotSupported(self._why_not())
 
+    def disconnect(self, mac: str) -> None:
+        raise NotSupported("Tu router no ofrece una forma documentada de expulsar un aparato desde otro programa.")
+
+    def clients(self) -> list[dict]:
+        """Clientes conectados según el propio router: [{"mac":…, "ip":…, "name":…, "band":…}]."""
+        raise NotSupported("Tu router no ofrece una lista de clientes documentada: WifiQuién usa su propio escaneo.")
+
     def _why_not(self) -> str:
         return (f"Tu router ({self.env.model or self.name}) no ofrece una forma documentada de bloquear aparatos "
                 "desde otro programa. Hazlo en su panel o en la app de tu operadora; WifiQuién te guía y "
@@ -163,6 +217,14 @@ class ZteAdapter(RouterAdapter):
                       "MAC» (Access Control List). El nombre exacto cambia según el modelo y el firmware.")
         g.notes.insert(0, "No hay documentación pública de los ZTE de operadora sobre filtrado MAC: puede que tu operadora "
                           "lo haya ocultado. En ese caso, usa la app de la operadora o cambia la contraseña del wifi.")
+        if "6640" in (self.env.model or ""):
+            g.notes[:0] = [
+                "ZTE F6640: su ficha técnica oficial incluye filtrado por MAC, pero ZTE no publica ninguna API "
+                "(ni TR-064 ni otra) para manejarlo desde otro programa. Por eso WifiQuién no se conecta a su "
+                "panel: te guía y comprueba el resultado. Ver docs/ZTE_F6640.md.",
+                "Las versiones de operadora (por ejemplo, la F6640P de algunas marcas de MasOrange o la de Digi) "
+                "pueden traer menús recortados; si no ves el filtrado, búscalo en la app de tu operadora.",
+            ]
         return g
 
 
@@ -281,11 +343,37 @@ class OpenWrtAdapter(RouterAdapter):
     def capabilities(self) -> set[str]:
         caps = super().capabilities()
         if self.username and self.password:
-            caps |= {ACCESS, PAUSE}
+            caps |= {ACCESS, PAUSE, DISCONNECT, DISCOVERY}
         return caps
 
     def scopes(self) -> set[str]:
         return {SCOPE_INTERNET, SCOPE_PAUSE} if self.supports(ACCESS) else set()
+
+    def _hostapd_objects(self) -> list[str]:
+        """Interfaces wifi publicadas por hostapd en ubus (hostapd.wlan0, hostapd.phy1-ap0…)."""
+        self._ensure()
+        self._id += 1
+        reply = self._post({"jsonrpc": "2.0", "id": self._id, "method": "list",
+                            "params": [self.session, "hostapd.*"]})
+        if "error" in reply:
+            raise RuntimeError(f"ubus: {reply['error'].get('message', reply['error'])}")
+        return sorted((reply.get("result") or {}).keys())
+
+    def disconnect(self, mac: str) -> None:
+        """`hostapd.<iface> del_client` (documentado en el ubus de hostapd): una desconexión, sin bloqueo
+        (ban_time 0)."""
+        objs = self._hostapd_objects()
+        if not objs:
+            raise RuntimeError("OpenWrt no publica interfaces wifi de hostapd en ubus (¿falta permiso de ACL?).")
+        for obj in objs:
+            self._call(obj, "del_client", {"addr": mac.lower(), "reason": 5, "deauth": False, "ban_time": 0})
+
+    def clients(self) -> list[dict]:
+        out = []
+        for obj in self._hostapd_objects():
+            for mac in (self._call(obj, "get_clients", {}).get("clients") or {}):
+                out.append({"mac": mac.upper(), "ip": None, "name": None, "band": obj.split(".", 1)[-1]})
+        return out
 
     def _http_post(self, payload: dict) -> dict:
         import json

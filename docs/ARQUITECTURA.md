@@ -1,4 +1,4 @@
-# WifiQuién: arquitectura técnica (0.8.3)
+# WifiQuién: arquitectura técnica (0.9.0)
 
 ## Tecnología
 
@@ -82,7 +82,7 @@ wifiquien/
     pages_*.py      páginas
     pages_extra.py  piezas de la 0.5.0 (tarjetas, Personas, laboratorio, pcap, profesor, MQTT, asistente, Ctrl+K)
 docs/ARQUITECTURA.md  este documento
-tests/            pruebas automáticas (196), incluida una prueba de humo de la interfaz sin pantalla
+tests/            pruebas automáticas (325), incluida una prueba de humo de la interfaz sin pantalla
 .github/workflows pruebas en Windows/Linux/macOS y publicación de versiones (con firma opcional)
 packaging/        .exe, instalador de Windows y paquete de Linux
 ```
@@ -147,6 +147,30 @@ añadir una fuente es añadir un proveedor. Sobre el motor:
 | `anomaly.py` | estadística robusta (mediana y MAD), mínimo 30 medidas de referencia; latencia, pérdida, aparatos de más, tráfico, nuevos de madrugada, muchos nuevos a la vez, hora inusual. Nunca lo llama «ataque»; siempre da varias explicaciones |
 | `diagnostics.py` | separa hechos (con fuente) de hipótesis (con confianza, evidencia y cómo comprobarlas) y apunta el tramo probable del cuello de botella (base del Bottleneck Finder) |
 | `netreport.py` | informes diario, semanal, mensual o de un periodo en HTML, PDF y CSV, y generación programada |
+
+## Centro de control del aparato (0.9.0)
+
+Separación en tres capas, también en la interfaz (`ui/device_tools.py`):
+
+| Capa | Módulo | Qué hace | Límites |
+| --- | --- | --- | --- |
+| Observación / diagnóstico | `netdiag.py` | ping único y continuo (`PingSession`, estadísticas de pérdida, min/media/max, jitter), traceroute (`tracert`/`traceroute`), DNS directo e inverso, prueba TCP, disponibilidad | hasta 500 pings, intervalo 0,5–60 s, 30 saltos, TCP solo a la red local (`OutOfScope`), destino validado (nada que empiece por «-») |
+| Comunicación voluntaria | `messenger.py` | agente HTTP en el puerto 8791 (`/hello`, `/pair`, `/message`, `/reply/<id>`), cliente remitente | solo IPs privadas/locales, emparejamiento con código de 6 cifras de un solo uso (5 min, 5 intentos), HMAC-SHA256 con hora (±2 min) y nonce, 10 avisos/min por remitente, 1000 caracteres, «No molestar» y revocación; tokens solo cifrados (DPAPI) |
+| Administración | `routers.py`, `router_apis.py`, `access.py`, `adminauth.py` | `operations()` distingue bloqueo de asociación wifi, de Internet, de tráfico LAN y desconexión administrativa; `disconnect()` en OpenWrt (`hostapd del_client`, `ban_time 0`) y UniFi (`kick-sta`) | confirmación siempre; PIN opcional (PBKDF2-HMAC-SHA256, 200 000 iteraciones, 5 min, bloqueo tras 5 fallos); todo en `access_log` |
+
+Avisos enviados: tabla `messages` (red, hora, MAC, tipo, título, texto, fecha prevista, estado). El receptor guarda su
+bandeja y emparejamientos en `agente.json` de la carpeta de datos.
+
+**Actualización (`updater.py`):** última versión por la API de GitHub; solo se descargan recursos de
+`github.com/m1gu311n/WifiQuien/releases/download/` (redirecciones solo a hosts de GitHub), se verifica el SHA256
+contra `SHA256SUMS.txt` (si no coincide se borra) y se lanza el instalador Inno Setup con
+`/SILENT /CLOSEAPPLICATIONS /RELANZAR=1`; el instalador reabre la app. Solo en la versión instalada de Windows.
+
+**Número de serie del router:** `router_info.parse_description` lee `<serialNumber>` de la descripción UPnP y lo
+limpia (`clean_serial`: descarta valores de relleno y caracteres no alfanuméricos). Si no llega, el usuario puede
+escribirlo (ajuste `router_serial:<red>`). No se incluye en informes.
+
+**ZTE F6640:** sin API oficial; ver [ZTE_F6640.md](ZTE_F6640.md).
 
 ## Integración con routers
 
@@ -310,7 +334,7 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 ```powershell
 py -m pip install PySide6
 py -m wifiquien gui                       # la ventana
-py -m unittest discover -s tests -v       # 290 pruebas (las de interfaz se ejecutan sin pantalla)
+py -m unittest discover -s tests -v       # 325 pruebas (las de interfaz se ejecutan sin pantalla)
 ```
 
 Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en

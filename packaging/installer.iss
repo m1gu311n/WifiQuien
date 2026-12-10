@@ -3,7 +3,7 @@
 ; Necesita dist\WifiQuien.exe (lo crea packaging\build.ps1).
 
 #define AppName "WifiQuién"
-#define AppVersion "0.8.3"
+#define AppVersion "0.9.0"
 #define AppExe "WifiQuien.exe"
 
 [Setup]
@@ -49,7 +49,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; actualización desde la propia app (Preferencias → Actualizar): instalación silenciosa y se vuelve a abrir
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent; Check: Relanzar
 
 [UninstallRun]
 ; quita el arranque automático si se había activado en Ajustes
 Filename: "reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v WifiQuien /f"; Flags: runhidden; RunOnceId: "QuitarArranque"
+
+[Code]
+function Relanzar: Boolean;
+begin
+  Result := ExpandConstant('{param:relanzar|0}') = '1';
+end;

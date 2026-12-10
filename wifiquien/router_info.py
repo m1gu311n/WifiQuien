@@ -24,6 +24,7 @@ class RouterInfo:
     friendly_name: str | None = None
     panel_title: str | None = None
     server_header: str | None = None
+    serial_number: str | None = None
 
     @property
     def summary(self) -> str | None:
@@ -52,7 +53,22 @@ def parse_description(xml: str) -> RouterInfo:
         model_name=_tag(xml, "modelName"),
         model_number=_tag(xml, "modelNumber"),
         friendly_name=_tag(xml, "friendlyName"),
+        serial_number=clean_serial(_tag(xml, "serialNumber")),
     )
+
+
+_PLACEHOLDER_SERIALS = {"", "na", "n/a", "none", "null", "unknown", "serial", "serialnumber", "123456789",
+                        "12345678", "1234567890", "000000000000"}
+
+
+def clean_serial(value: str | None) -> str | None:
+    """Número de serie anunciado por el router (UPnP), descartando valores de relleno («0000», «N/A»…)."""
+    if not value:
+        return None
+    v = re.sub(r"[^0-9A-Za-z._:/ -]", "", value).strip()[:64]   # nada de HTML ni caracteres raros
+    if v.lower() in _PLACEHOLDER_SERIALS or len(set(v)) <= 1 or not re.search(r"[0-9A-Za-z]", v):
+        return None
+    return v
 
 
 def parse_title(page: str) -> str | None:

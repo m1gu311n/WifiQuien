@@ -1157,14 +1157,17 @@ class PreferencesPage(Page):
         tb.setMinimumHeight(300)
         c.add(tb)
         self.lay.addWidget(c)
-        c = Card(t("Nuevas versiones"), t("Opcional. Consulta en GitHub, como mucho una vez al día, si hay una "
-                                          "versión más nueva. Solo avisa y te da el enlace: no descarga nada."))
+        c = Card(t("Nuevas versiones"), t("El aviso es opcional: consulta en GitHub, como mucho una vez al día, si "
+                                          "hay una versión más nueva. «Actualizar ahora» descarga el instalador "
+                                          "oficial, comprueba su SHA256 y lo instala; solo cuando lo pulsas."))
         self.upd = QCheckBox(t("Avisarme de nuevas versiones"))
         self.upd.setChecked(main.store.get_setting("update_check", "0") == "1")
         self.upd.toggled.connect(lambda v: main.store.set_setting("update_check", "1" if v else "0"))
         c.add(self.upd)
         row = QHBoxLayout()
         row.addWidget(button(t("Comprobar ahora"), None, self.check_updates))
+        self.b_update = button(t("Actualizar ahora"), "primary", self.update_now)
+        row.addWidget(self.b_update)
         self.upd_lbl = label("", wrap=True)
         row.addWidget(self.upd_lbl, 1)
         c.add(row)
@@ -1182,6 +1185,50 @@ class PreferencesPage(Page):
         self.upd_lbl.setText(t("Comprobando…"))
         run_in_thread(self, updates.check, on_done=self._upd_done,
                       on_fail=lambda m: self.upd_lbl.setText(f"{t('No se pudo comprobar')}: {m}"))
+
+    def update_now(self) -> None:
+        """Descarga e instala la última versión (solo la versión instalada de Windows)."""
+        from wifiquien import paths, updater
+
+        mode = updater.install_mode()
+        if mode != "instalada":
+            QMessageBox.information(self, APP_NAME, t(updater.manual_steps(mode)))
+            return
+        self.b_update.setEnabled(False)
+        self.upd_lbl.setText(t("Buscando la última versión…"))
+        dest = paths.data_dir() / "actualizaciones"
+
+        def work(progress=None):
+            return updater.prepare(dest, progress=(lambda d, tot: progress(d, tot)) if progress else None)
+
+        def prog(done, total):
+            pct = f" ({100 * done // total} %)" if total else ""
+            self.upd_lbl.setText(f"{t('Descargando')}… {done // 1_000_000} MB{pct}")
+
+        def done(res):
+            self.b_update.setEnabled(True)
+            rel, path = res
+            if path is None:
+                self.upd_lbl.setText(f"{t('Tienes la última versión')} ({__version__}).")
+                return
+            self.upd_lbl.setText(f"{t('Versión')} {rel.version} {t('descargada y verificada (SHA256).')}")
+            if QMessageBox.question(self, APP_NAME, f"{t('Instalar WifiQuién')} {rel.version}?\n\n"
+                                    + t("WifiQuién se cerrará, se instalará la nueva versión y se volverá a abrir. "
+                                        "Tus datos y ajustes se conservan."),
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+                return
+            try:
+                updater.launch_installer(path)
+            except (OSError, updater.UpdateError) as exc:
+                QMessageBox.warning(self, APP_NAME, f"{t('No se pudo iniciar el instalador')}: {exc}")
+                return
+            self.main.quit_app()
+
+        def fail(m):
+            self.b_update.setEnabled(True)
+            self.upd_lbl.setText(f"{t('No se pudo actualizar')}: {t(m)}")
+
+        run_in_thread(self, work, on_done=done, on_fail=fail, on_progress=prog)
 
     def _upd_done(self, info) -> None:
         from html import escape

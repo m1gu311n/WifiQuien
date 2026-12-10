@@ -26,12 +26,12 @@ if TYPE_CHECKING:
 
 
 class DeviceDialog(QDialog):
-    def __init__(self, main: "MainWindow", device: StoredDevice):
+    def __init__(self, main: "MainWindow", device: StoredDevice, tab: str | None = None):
         super().__init__(main)
         self.main, self.device = main, device
         self.network = device.network
         self.setWindowTitle(device.display_name)
-        self.setMinimumSize(640, 640)
+        self.setMinimumSize(720, 700)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 18)
@@ -70,6 +70,17 @@ class DeviceDialog(QDialog):
         tabs.addTab(self._ports_tab(), t("Puertos"))
         tabs.addTab(self._history_tab(), t("Historial"))
         tabs.addTab(self._actions_tab(), t("Acciones"))
+        from wifiquien.ui.device_tools import ControlTab, DiagnosticsTab, MessagesTab
+
+        self.diag, self.msgs, self.control = DiagnosticsTab(main, device), MessagesTab(main, device), \
+            ControlTab(main, device)
+        tabs.addTab(self.diag, "🩺  " + t("Diagnóstico"))
+        tabs.addTab(self.msgs, "💬  " + t("Mensajes"))
+        tabs.addTab(self.control, "🛡  " + t("Control"))
+        self.tabs = tabs
+        start = {"diag": self.diag, "msg": self.msgs, "control": self.control}.get(tab or "")
+        if start is not None:
+            tabs.setCurrentWidget(start)
         lay.addWidget(tabs, 1)
 
         bottom = QHBoxLayout()
@@ -92,6 +103,7 @@ class DeviceDialog(QDialog):
             ("IP", d.ip or "—"), ("MAC", d.mac or "—"), ("IPv6", ipv6),
             (t("Nombre en la red"), d.hostname or "—"),
             (t("Fabricante"), d.vendor or "—"),
+            *([(t("Número de serie"), self._router_serial())] if d.is_gateway else []),
             (t("Conexión"), t(self.main.own_link()) if d.is_self else ("—" if d.is_gateway else
                             t("No determinado (desde fuera no se sabe si usa wifi o cable)"))),
             (t("Estado"), t("Activo") if d.online else t("Inactivo")),
@@ -235,6 +247,14 @@ class DeviceDialog(QDialog):
         return w
 
     # ---- pestaña acciones
+    def _router_serial(self) -> str:
+        m = self.main
+        info = getattr(m, "router_info", None)
+        if info and info.serial_number:
+            return info.serial_number
+        manual = m.store.get_setting(f"router_serial:{m.local.network}", "") if m.local else ""
+        return manual or t("No lo publica (míralo en la pegatina o escríbelo en Router)")
+
     def _actions_tab(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)

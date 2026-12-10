@@ -7,7 +7,10 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QMessageBox
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+)
 
 from wifiquien import APP_NAME, __version__, i18n, intrusion, startup
 from wifiquien.i18n import t
@@ -129,6 +132,60 @@ class SettingsPage(Page):
         data.add(drow)
         self.lay.addWidget(data)
 
+        # recibir avisos (agente del Network Messenger)
+        ag = Card(t("Recibir avisos de esta red"),
+                  t("Enciende el agente para que otros equipos con WifiQuién te puedan mandar avisos (mantenimiento, "
+                    "desconexiones programadas, solicitudes de autorización). Solo los que empareje con el código que "
+                    "se muestra aquí. Escucha en el puerto 8791 solo para la red local; Windows puede preguntar por "
+                    "el cortafuegos la primera vez."))
+        self.agent_on = QCheckBox(t("Recibir avisos (agente WifiQuién encendido)"))
+        self.agent_on.setChecked(main.store.get_setting("agent_enabled", "0") == "1")
+        self.agent_on.toggled.connect(self.toggle_agent)
+        ag.add(self.agent_on)
+        self.agent_mute = QCheckBox(t("No molestar (rechazar avisos sin apagar el agente)"))
+        self.agent_mute.toggled.connect(self.toggle_mute)
+        ag.add(self.agent_mute)
+        arow = QHBoxLayout()
+        self.agent_name = QLineEdit(main.store.get_setting("agent_name", ""))
+        self.agent_name.setPlaceholderText(t("Nombre con el que te ven (p. ej. Portátil de Ana)"))
+        self.agent_name.editingFinished.connect(
+            lambda: main.store.set_setting("agent_name", self.agent_name.text().strip()[:60]))
+        arow.addWidget(self.agent_name, 1)
+        arow.addWidget(button(t("Mostrar código de emparejamiento"), None, self.show_pair_code))
+        ag.add(arow)
+        self.agent_code = label("", "h3")
+        ag.add(self.agent_code)
+        ag.add(label(t("Remitentes emparejados"), "muted"))
+        self.agent_senders = QListWidget()
+        self.agent_senders.setMaximumHeight(90)
+        ag.add(self.agent_senders)
+        srow = QHBoxLayout()
+        srow.addWidget(button(t("Revocar el seleccionado"), "danger", self.revoke_sender))
+        srow.addStretch()
+        ag.add(srow)
+        ag.add(label(t("Avisos recibidos"), "muted"))
+        self.agent_inbox = QListWidget()
+        self.agent_inbox.setMaximumHeight(140)
+        ag.add(self.agent_inbox)
+        self.lay.addWidget(ag)
+        self._code_timer = QTimer(self)
+        self._code_timer.timeout.connect(self._tick_code)
+
+        # PIN de administración
+        pin = Card(t("PIN de administración"),
+                   t("Opcional. Si lo pones, bloquear, pausar o desconectar aparatos y enviar avisos de "
+                     "administración piden el PIN (además de la confirmación). Se guarda solo un hash PBKDF2, nunca "
+                     "el PIN. Tras escribirlo queda desbloqueado 5 minutos."))
+        prow = QHBoxLayout()
+        self.pin_state = label("", wrap=True)
+        prow.addWidget(self.pin_state, 1)
+        prow.addWidget(button(t("Poner o cambiar PIN"), None, self.set_pin))
+        prow.addWidget(button(t("Quitar PIN"), None, self.remove_pin))
+        pin.add(prow)
+        self.lay.addWidget(pin)
+        self.refresh_agent()
+        self._pin_text()
+
         # privacidad
         priv = Card(t("Privacidad"))
         priv.add(Notice(t(
@@ -203,3 +260,111 @@ class SettingsPage(Page):
 
     def refresh(self) -> None:
         self.sync()
+
+    # ---- agente receptor
+    def toggle_agent(self, on: bool) -> None:
+        self.main.store.set_setting("agent_enabled", "1" if on else "0")
+        if on:
+            err = self.main.start_agent()
+            if err:
+                QMessageBox.warning(self, APP_NAME, err)
+                self.agent_on.blockSignals(True)
+                self.agent_on.setChecked(False)
+                self.agent_on.blockSignals(False)
+                self.main.store.set_setting("agent_enabled", "0")
+        else:
+            self.main.stop_agent()
+        self.refresh_agent()
+
+    def toggle_mute(self, on: bool) -> None:
+        if self.main.agent:
+            self.main.agent.state.set_muted(on)
+
+    def show_pair_code(self) -> None:
+        if not self.main.agent:
+            QMessageBox.information(self, APP_NAME, t("Primero enciende el agente."))
+            return
+        code = self.main.agent.start_pairing()
+        self.agent_code.setText(f"{t('Código')}: {code[:3]} {code[3:]}")
+        self._code_timer.start(1000)
+
+    def _tick_code(self) -> None:
+        a = self.main.agent
+        left = a.pairing_left if a else 0
+        if not left:
+            self._code_timer.stop()
+            self.agent_code.setText("")
+            self.refresh_agent()
+            return
+        code = a._pair_code or ""
+        self.agent_code.setText(f"{t('Código')}: {code[:3]} {code[3:]} · {t('caduca en')} {left} s")
+
+    def revoke_sender(self) -> None:
+        it = self.agent_senders.currentItem()
+        if it and self.main.agent:
+            self.main.agent.state.revoke(it.data(256))
+            self.refresh_agent()
+
+    def refresh_agent(self) -> None:
+        from wifiquien import messenger
+
+        a = self.main.agent
+        self.agent_mute.setEnabled(a is not None)
+        self.agent_mute.blockSignals(True)
+        self.agent_mute.setChecked(bool(a and a.state.muted))
+        self.agent_mute.blockSignals(False)
+        self.agent_senders.clear()
+        self.agent_inbox.clear()
+        if not a:
+            return
+        for sid, sdata in a.state.senders.items():
+            it = QListWidgetItem(sdata.get("name") or sid[:8])
+            it.setData(256, sid)
+            self.agent_senders.addItem(it)
+        for m in reversed(a.state.inbox[-100:]):
+            reply = f" · {t(m['reply'])}" if m.get("reply") else ""
+            self.agent_inbox.addItem(f"{m['at'][:16].replace('T', ' ')} · {m.get('sender_name', '')} · "
+                                     f"{t(messenger.KINDS.get(m['kind'], m['kind']))} · "
+                                     f"{m.get('title') or m.get('text', '')[:50]}{reply}")
+
+    # ---- PIN
+    def _pin_text(self) -> None:
+        self.pin_state.setText(t("PIN puesto: las acciones administrativas lo piden.") if self.main.admin.has_pin
+                               else t("Sin PIN: las acciones administrativas solo piden confirmación."))
+
+    def set_pin(self) -> None:
+        cur = None
+        if self.main.admin.has_pin:
+            cur, ok = QInputDialog.getText(self, APP_NAME, t("PIN actual:"), QLineEdit.Password)
+            if not ok:
+                return
+        new, ok = QInputDialog.getText(self, APP_NAME, t("PIN nuevo (de 4 a 32 caracteres):"), QLineEdit.Password)
+        if not ok:
+            return
+        again, ok = QInputDialog.getText(self, APP_NAME, t("Repite el PIN nuevo:"), QLineEdit.Password)
+        if not ok:
+            return
+        if new != again:
+            QMessageBox.warning(self, APP_NAME, t("Los dos PIN no coinciden."))
+            return
+        try:
+            self.main.admin.set_pin(new, cur)
+        except (ValueError, PermissionError) as exc:
+            QMessageBox.warning(self, APP_NAME, t(str(exc)))
+            return
+        self._pin_text()
+        QMessageBox.information(self, APP_NAME, t("PIN guardado."))
+
+    def remove_pin(self) -> None:
+        if not self.main.admin.has_pin:
+            return
+        cur, ok = QInputDialog.getText(self, APP_NAME, t("PIN actual:"), QLineEdit.Password)
+        if not ok:
+            return
+        try:
+            self.main.admin.remove_pin(cur)
+        except PermissionError as exc:
+            QMessageBox.warning(self, APP_NAME, t(str(exc)))
+            return
+        self._pin_text()
+

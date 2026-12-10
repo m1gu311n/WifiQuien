@@ -143,6 +143,19 @@ CREATE TABLE IF NOT EXISTS access_log (
     result TEXT NOT NULL,
     detail TEXT
 );
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    at TEXT NOT NULL,
+    mac TEXT NOT NULL,
+    name TEXT,
+    msg_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT,
+    text TEXT,
+    due TEXT,
+    status TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ip_claims (
     network TEXT NOT NULL,
     at TEXT NOT NULL,
@@ -786,6 +799,26 @@ class Store:  # noqa: D101 (los métodos de la 0.6.0 están en Store06Mixin)
                 "INSERT INTO access_log(network, at, mac, name, operation, result, detail) VALUES(?,?,?,?,?,?,?)",
                 (network, _now(), mac.upper(), name, operation, result, detail))
 
+    # --- avisos enviados (Network Messenger) -----------------------------------------------------------
+    def add_message(self, network: str, mac: str, name: str, msg_id: str, kind: str, title: str, text: str,
+                    due: str | None, status: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO messages(network, at, mac, name, msg_id, kind, title, text, due, status) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (network, _iso(datetime.now()), mac.upper(), name, msg_id, kind, title, text, due, status))
+
+    def messages(self, network: str, mac: str | None = None, limit: int = 200) -> list[sqlite3.Row]:
+        if mac:
+            return self.conn.execute("SELECT * FROM messages WHERE network=? AND mac=? ORDER BY id DESC LIMIT ?",
+                                     (network, mac.upper(), limit)).fetchall()
+        return self.conn.execute("SELECT * FROM messages WHERE network=? ORDER BY id DESC LIMIT ?",
+                                 (network, limit)).fetchall()
+
+    def set_message_status(self, network: str, msg_id: str, status: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE messages SET status=? WHERE network=? AND msg_id=?", (status, network, msg_id))
+
     def access_log(self, network: str, limit: int = 200) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM access_log WHERE network=? ORDER BY id DESC LIMIT ?",
                                  (network, limit)).fetchall()
@@ -1140,7 +1173,7 @@ class Store06Mixin:
         with self.conn:
             for table, col in (("metrics_hourly", "hour"), ("anomalies", "at"), ("events", "at"),
                                ("alerts", "at"), ("scans", "at"), ("speedtests", "at"), ("traffic", "at"),
-                               ("access_log", "at"), ("reports", "at")):
+                               ("access_log", "at"), ("reports", "at"), ("messages", "at")):
                 try:
                     out[table] = self.conn.execute(f"DELETE FROM {table} WHERE {col}<?", (old,)).rowcount
                 except sqlite3.OperationalError:
@@ -1278,7 +1311,8 @@ class Store06Mixin:
             self.conn.executemany("DELETE FROM scan_devices WHERE scan_id=?", [(i,) for i in ids])
             for table in ("devices", "scans", "events", "outages", "sec_alerts", "latency", "alerts", "audits",
                           "risk_status", "traffic", "access_rules", "access_log", "ip_claims", "metrics",
-                          "metrics_hourly", "anomalies", "networks", "schedules", "reports", "speedtests"):
+                          "metrics_hourly", "anomalies", "networks", "schedules", "reports", "speedtests",
+                          "messages"):
                 try:
                     self.conn.execute(f"DELETE FROM {table} WHERE network=?", (network,))
                 except sqlite3.OperationalError:

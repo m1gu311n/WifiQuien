@@ -23,7 +23,9 @@ import urllib.error
 import urllib.request
 from xml.etree import ElementTree as ET
 
-from wifiquien.routers import ACCESS, PAUSE, SCOPE_INTERNET, SCOPE_PAUSE, SCOPE_WIFI, Environment, Guide, RouterAdapter
+from wifiquien.routers import (
+    ACCESS, DISCONNECT, DISCOVERY, PAUSE, SCOPE_INTERNET, SCOPE_PAUSE, SCOPE_WIFI, Environment, Guide, RouterAdapter,
+)
 
 
 def _norm(mac: str) -> str:
@@ -239,7 +241,7 @@ class UniFiAdapter(RouterAdapter):
     def capabilities(self) -> set[str]:
         caps = super().capabilities()
         if self.username and self.password:
-            caps.add(ACCESS)
+            caps |= {ACCESS, DISCONNECT, DISCOVERY}
         return caps
 
     def scopes(self) -> set[str]:
@@ -293,6 +295,17 @@ class UniFiAdapter(RouterAdapter):
 
     def unblock(self, mac: str) -> None:
         self._cmd("unblock-sta", mac)
+
+    def disconnect(self, mac: str) -> None:
+        """`kick-sta`: la controladora desconecta al cliente una vez; puede volver a conectarse."""
+        self._cmd("kick-sta", mac)
+
+    def clients(self) -> list[dict]:
+        if not self._logged:
+            self.login()
+        r = self._request("GET", f"{self._prefix}/api/s/{self.site}/stat/sta") or {}
+        return [{"mac": _norm(c["mac"]), "ip": c.get("ip"), "name": c.get("hostname") or c.get("name"),
+                 "band": c.get("radio")} for c in r.get("data", []) if c.get("mac")]
 
     def blocked(self) -> list[str]:
         if not self._logged:

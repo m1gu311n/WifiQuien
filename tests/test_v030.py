@@ -19,7 +19,7 @@ class PingTests(unittest.TestCase):
     def test_parse_spanish_and_english(self):
         self.assertEqual(parse_ping_ms("Respuesta desde 192.168.1.1: bytes=32 tiempo=3ms TTL=64"), 3.0)
         self.assertEqual(parse_ping_ms("Reply from 1.1.1.1: bytes=32 time=12ms TTL=57"), 12.0)
-        self.assertEqual(parse_ping_ms("Respuesta desde 192.168.1.1: bytes=32 tiempo<1m TTL=64"), None)
+        self.assertEqual(parse_ping_ms("Respuesta desde 192.168.1.1: bytes=32 tiempo<1m TTL=64"), 0.5)
         self.assertEqual(parse_ping_ms("Reply from 192.168.1.1: bytes=32 time<1ms TTL=64"), 0.5)
         self.assertEqual(parse_ping_ms("64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=11.4 ms"), 11.4)
         self.assertIsNone(parse_ping_ms("Host de destino inaccesible."))

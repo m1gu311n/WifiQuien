@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.8.3
+# Guía de WifiQuién 0.9.0
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -140,6 +140,21 @@ La lista de todos los aparatos que se han visto en esta red.
 
 **MAC privada (aleatoria):** muchos móviles cambian su MAC por cada red. WifiQuién lo indica y, cuando puede,
 fusiona el aparato por su nombre.
+
+### Ficha del aparato: Diagnóstico, Mensajes y Control (0.9.0)
+
+Doble clic en un aparato (o botón derecho → *Diagnóstico*, *Enviar aviso* o *Control*). Al seleccionar uno en la
+lista, el **panel lateral** muestra IP, MAC, fabricante, estado, un ping rápido y accesos a cada pestaña.
+
+- **Diagnóstico** (solo observa): *Ping*, *Ping continuo* (elige veces e intervalo; *Detener* para cortar),
+  *Traceroute*, *Resolver DNS*, *Nombre del equipo*, *Prueba TCP* a un puerto y *Disponibilidad* (ping, puertos
+  comunes y tabla ARP). Las pruebas TCP solo se permiten contra aparatos de tu red.
+- **Mensajes:** pulsa *Buscar agente*; si el otro equipo tiene el agente encendido, pide en ese equipo el código
+  (Ajustes → Recibir avisos → *Mostrar código de emparejamiento*), escríbelo y pulsa *Emparejar*. Después elige el
+  tipo de aviso y *Enviar aviso*. En las solicitudes de autorización, *Comprobar respuesta* dice si la aceptaron.
+- **Control:** cada tipo de acción con su explicación y si tu router lo permite. *Bloquear…* abre el flujo de
+  Control de acceso; *Desconectar ahora…* (solo OpenWrt/UniFi) expulsa una vez sin bloquear. Todo pide
+  confirmación (y el PIN si lo pusiste) y queda en el historial de Control de acceso.
 
 ### Mapa de red
 
@@ -432,6 +447,10 @@ Extras:
 - Revisión de su seguridad.
 - **Reservar IP:** sugiere qué aparatos deberían tener IP fija y te da la lista y los pasos para el panel.
 
+El recuadro del modelo muestra también el **número de serie** si el router lo anuncia por UPnP. Si no lo anuncia
+(muchos de operadora no lo hacen), pulsa *Escribirlo a mano…* y cópialo de la pegatina; *Copiar* lo deja en el
+portapapeles. No se incluye en los informes.
+
 ### Gateway (Gateway y control)
 
 Aquí eliges **cómo controla WifiQuién los aparatos de esta red**.
@@ -527,6 +546,18 @@ Los horarios se guardan en la base de datos y siguen ahí al cerrar la app.
 - **Privacidad de los informes:** oculta parte de las MAC y los nombres al exportar.
 - **MQTT / Home Assistant.**
 - Actualizar la base de fabricantes (IEEE).
+
+### Recibir avisos, PIN de administración y actualizar (0.9.0)
+
+- **Recibir avisos de esta red:** activa la casilla para encender el agente (puerto 8791, solo red local).
+  *Mostrar código de emparejamiento* da un código de 6 cifras que vale 5 minutos y una sola vez. Puedes activar
+  *No molestar*, ver los avisos recibidos y *Revocar* remitentes. Las solicitudes de autorización te preguntan si
+  las aceptas.
+- **PIN de administración:** *Poner o cambiar PIN*. Con PIN, bloquear, desconectar y los avisos de administración
+  lo piden (queda desbloqueado 5 minutos). Cinco fallos seguidos lo bloquean un minuto.
+- **Actualizar ahora** (Preferencias → Nuevas versiones): en la versión instalada descarga el instalador oficial,
+  comprueba su SHA256, cierra WifiQuién, instala y lo vuelve a abrir. En la portátil o desde Python te dice cómo
+  hacerlo a mano.
 
 ### Privacidad
 

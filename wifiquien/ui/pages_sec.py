@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import html
 import json
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QHeaderView, QMessageBox, QVBoxLayout
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QMessageBox, QVBoxLayout,
+)
 
 from wifiquien import APP_NAME, dhcp, dns_check, router_check, router_info, security, upnp
 from wifiquien.i18n import t
@@ -257,9 +260,17 @@ class RouterPage(Page):
         self.model_name = label(t("Modelo sin identificar"), "h2")
         mt.addWidget(self.model_name)
         self.model_advice = label(t("Pulsa «Revisar mi router» para empezar."), "muted", wrap=True)
-        mt.addWidget(self.model_advice)
+        srow = QHBoxLayout()
+        self.serial = label("", wrap=True)
+        self.serial.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        srow.addWidget(self.serial, 1)
+        self.b_serial_copy = button(t("Copiar"), None, self.copy_serial)
+        srow.addWidget(self.b_serial_copy)
+        srow.addWidget(button(t("Escribirlo a mano…"), None, self.edit_serial))
         mrow.addLayout(mt, 1)
         self.model.add(mrow)
+        self.model.add(self.model_advice)          # fuera de la fila: los textos largos no se recortan
+        self.model.add(srow)
         self.lay.addWidget(self.model)
 
         self.summary = label("", "h3")
@@ -294,12 +305,53 @@ class RouterPage(Page):
         facts, info = res
         self.main.set_router_results(facts, info)
 
+    # ---- número de serie
+    def _serial_key(self) -> str:
+        m = self.main
+        return f"router_serial:{m.local.network}" if m.local else "router_serial"
+
+    def serial_value(self) -> tuple[str | None, str]:
+        info = self.main.router_info
+        if info and info.serial_number:
+            return info.serial_number, t("lo anuncia el propio router (UPnP)")
+        manual = self.main.store.get_setting(self._serial_key(), "")
+        if manual:
+            return manual, t("escrito a mano")
+        return None, ""
+
+    def _show_serial(self) -> None:
+        value, source = self.serial_value()
+        if value:
+            self.serial.setText(f"{t('Número de serie')}: <b>{html.escape(value)}</b> "
+                                f"<span style='opacity:.7'>({source})</span>")
+        elif self.main.router_info is None:
+            self.serial.setText(f"{t('Número de serie')}: {t('pulsa «Revisar mi router»')}")
+        else:
+            self.serial.setText(f"{t('Número de serie')}: " + t(
+                "tu router no lo publica (UPnP desactivado o no lo incluye). Viene en la pegatina de debajo del "
+                "router: puedes escribirlo a mano."))
+        self.b_serial_copy.setEnabled(bool(value))
+
+    def copy_serial(self) -> None:
+        value, _src = self.serial_value()
+        if value:
+            QApplication.clipboard().setText(value)
+
+    def edit_serial(self) -> None:
+        cur = self.main.store.get_setting(self._serial_key(), "")
+        text, ok = QInputDialog.getText(
+            self, APP_NAME, t("Número de serie del router (de la pegatina; vacío para borrarlo):"), QLineEdit.Normal, cur)
+        if ok:
+            self.main.store.set_setting(self._serial_key(), router_info.clean_serial(text) or "")
+            self._show_serial()
+
     def refresh(self) -> None:
         m = self.main
         info = m.router_info
         if info:
             self.model_name.setText(info.summary or t("Modelo sin identificar"))
             self.model_advice.setText(router_info.advice(info))
+        self._show_serial()
         clear_layout(self.list)
         if not m.router_checks:
             return

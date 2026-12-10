@@ -101,7 +101,14 @@ class DevicesPage(Page):
         self.table.cellDoubleClicked.connect(self.open_row)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.context_menu)
-        self.lay.addWidget(self.table, 1)
+        from wifiquien.ui.device_tools import DeviceSidePanel
+
+        self.side = DeviceSidePanel(main)
+        body = QHBoxLayout()
+        body.addWidget(self.table, 1)
+        body.addWidget(self.side)
+        self.lay.addLayout(body, 1)
+        self.table.itemSelectionChanged.connect(self._selected)
         self.empty = EmptyState("📡", "Escaneando tu red…", "En unos segundos aparecerán aquí todos tus aparatos.")
         self.lay.addWidget(self.empty, 1)
         self.table.hide()
@@ -256,10 +263,20 @@ class DevicesPage(Page):
             menu.addAction(t("Copiar IP"), lambda: QGuiApplication.clipboard().setText(d.ip))
         if d.mac:
             menu.addAction(t("Copiar MAC"), lambda: QGuiApplication.clipboard().setText(d.mac))
+        menu.addSeparator()
+        menu.addAction(t("Diagnóstico (ping, traceroute…)"), lambda: self.main.open_device(key, "diag"))
+        menu.addAction(t("Enviar aviso…"), lambda: self.main.open_device(key, "msg"))
+        menu.addAction(t("Control (bloqueos y desconexión)…"), lambda: self.main.open_device(key, "control"))
         if not (d.is_self or d.is_gateway):
             menu.addSeparator()
             menu.addAction(t("Bloquear…"), lambda: self.main.pages["access"].start_block(key))
         menu.exec(self.table.viewport().mapToGlobal(pos))
+
+    def _selected(self) -> None:
+        rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+        item = self.table.item(rows[0].row(), 0) if rows else None
+        key = item.data(Qt.UserRole) if item else None
+        self.side.show_device(getattr(self, "_shown", {}).get(key))
 
 
 class MapPage(Page):
