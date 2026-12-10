@@ -88,7 +88,7 @@ def check_latency(engine, hours: float = 168) -> list[Anomaly]:
                              ["Alguien está descargando o subiendo mucho (copias en la nube, juegos, vídeos).",
                               "El wifi de este equipo tiene mala señal o interferencias.",
                               "Problema puntual del proveedor de Internet."],
-                             "Mira en Traffic Intelligence si hay mucho tráfico y en Network Performance si el router "
+                             "Mira en Conexión → Tráfico si hay mucho tráfico y en Conexión → Rendimiento si el router "
                              "también tarda (red local) o solo Internet (proveedor).", min_abs=30)
             if a:
                 out.append(a)

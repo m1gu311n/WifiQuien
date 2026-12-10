@@ -1,5 +1,5 @@
 PackageIdentifier: WifiQuien.WifiQuien
-PackageVersion: 0.9.0
+PackageVersion: 0.9.1
 InstallerType: inno
 Scope: user
 InstallModes:
@@ -8,7 +8,7 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/m1gu311n/WifiQuien/releases/download/v0.9.0/WifiQuien-0.9.0-instalador.exe
+    InstallerUrl: https://github.com/m1gu311n/WifiQuien/releases/download/v0.9.1/WifiQuien-0.9.1-instalador.exe
     InstallerSha256: <SHA256 del instalador>
 ManifestType: installer
 ManifestVersion: 1.6.0

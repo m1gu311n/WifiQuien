@@ -579,7 +579,7 @@ CASES: list[Case] = [
     Case("bucle", "PAR", "Toda la planta se cae de golpe",
          "<p>Al conectar un switch pequeño debajo de una mesa, la red de toda la planta deja de funcionar. Los "
          "LED de todos los switches parpadean sin parar.</p>",
-         ["Un servidor DHCP falso", "Un bucle de capa 2 (tormenta de broadcast)", "Un ataque DDoS desde Internet",
+         ["Un servidor DHCP falso", "Un bucle de capa 2 (tormenta de broadcast)", "Una saturación del enlace a Internet",
           "La operadora ha cortado"], 1,
          "Alguien ha conectado los dos extremos de un cable al mismo switch o hay dos caminos sin STP: los "
          "broadcasts circulan sin fin.",

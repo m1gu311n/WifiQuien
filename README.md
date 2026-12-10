@@ -1,4 +1,4 @@
-# WifiQuién 0.9.0 (beta)
+# WifiQuién 0.9.1 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -127,6 +127,26 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
 
+### Nuevo en la 0.9.1: Aprender por temas, certificado e interfaz compacta
+
+- **Ruta de aprendizaje por temas.** Aprender ya no se organiza por ciclos (SMR/ASIR) sino por temas: Fundamentos
+  de redes, Cableado y conexión, Direccionamiento IP y subredes, Conmutación y enrutamiento, Servicios de red, Redes
+  wifi, y Seguridad y mantenimiento. Cada tema reúne sus lecciones (con los datos de tu propia red) y un test; con un
+  80% de aciertos el tema queda superado. El progreso se guarda en tu equipo y se puede reiniciar.
+- **Certificado de WifiQuién.** Al completar todos los temas y la **práctica del modo laboratorio** (red simulada) se
+  activa «Descargar certificado»: un certificado en «Conocimientos en Redes y su mantenimiento», a tu nombre, con fecha,
+  temas superados y código de verificación, en **PDF** o página web. Se genera en tu equipo; no es un título oficial.
+- **Aprender en cinco pasos:** Ruta de aprendizaje, Estudiar (temario, glosario y comandos), Ejercitarse
+  (ejercicios, tests, casos de averías y calculadoras), Laboratorio (red simulada, minijuego, prácticas guiadas y
+  análisis de capturas) y Modo profesor. Lecciones más grandes y legibles. El material se etiqueta por nivel
+  (básico o avanzado), no por ciclo.
+- **Menú más corto y claro.** De 30 entradas a 12, agrupadas por propósito (Aprendizaje, Mi red, Rendimiento,
+  Seguridad, Control, Sistema), con **Aprender arriba del todo**. Las páginas relacionadas viven como pestañas dentro de
+  su entrada —por ejemplo, Dispositivos → Lista, Mapa, Identificación, Personas, Presencia e Historial— y al pasar el
+  ratón por una pestaña se ve para qué sirve. No se ha quitado ninguna función. Los nombres que estaban en inglés
+  pasan al español (Rendimiento de la red, Identificación de aparatos, Anomalías, Informes, Redes guardadas).
+- Corregido: Ajustes mostraba «Tema: Claro» aunque la app estuviera en modo oscuro.
+
 ### Nuevo en la 0.9.0: centro de control de cada aparato
 
 - **Ficha del aparato con tres pestañas nuevas.** *Diagnóstico*: ping (una vez o continuo, hasta 500 con
@@ -157,12 +177,6 @@ catalán, gallego, euskera y portugués (traducción parcial: menús, botones y 
   azul marino, cian tecnológico como color de marca y azul/violeta/verde/rojo para información, laboratorio, estado
   correcto y alerta. Aplicado a toda la interfaz desde el sistema de temas de Qt (`theme.py`); el modo claro sigue
   disponible con el botón de la esquina.
-- **Laboratorio DDoS (educativo y defensivo).** Dentro de Aprender → Modo laboratorio. Explica qué es un DoS, por
-  qué el WiFi es vulnerable a nivel de enlace, qué lo frena (802.11w/PMF, WPA3), cómo **detectarlo** y cómo
-  **defender** tu red, con una autoevaluación y un panel «¿Está protegida tu red?» que usa el cifrado que WifiQuién
-  ya detecta. **No ejecuta ningún ataque** (ni deauth, ni inundación, ni interferencias): es formación para
-  protegerte.
-
 ### Nuevo en la 0.8.3: auditoría completa
 
 Revisión de toda la aplicación (código, interfaz en los dos idiomas y temas, línea de órdenes, gateway,

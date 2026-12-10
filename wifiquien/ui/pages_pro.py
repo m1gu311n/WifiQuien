@@ -1,5 +1,5 @@
-"""Páginas de la 0.6.0: Resumen de red, Network Performance, Device Intelligence, Anomaly Detection,
-Network Reports, Gateway, Reglas, Bloqueos programados, Multi-red, Privacidad, Preferencias y Diagnóstico.
+"""Páginas de la 0.6.0: Resumen de red, Rendimiento de la red, Identificación de aparatos, Anomalías,
+Informes, Gateway, Reglas, Bloqueos programados, Multi-red, Privacidad, Preferencias y Diagnóstico.
 
 Regla de estas páginas: solo se muestran datos reales guardados. Si una cifra no tiene fuente, se dice
 «sin datos» o «no disponible»; nunca se rellena.
@@ -148,7 +148,7 @@ class OverviewPage(Page):
 # =========================================================================== network performance
 class PerformancePage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Network Performance", "Disponibilidad, latencia, jitter, pérdida y DNS con las medidas "
+        super().__init__("Rendimiento de la red", "Disponibilidad, latencia, jitter, pérdida y DNS con las medidas "
                          "guardadas, y dónde está el problema: tu red o el proveedor.")
         self.main = main
         self.range = _range_combo(self.refresh)
@@ -295,7 +295,7 @@ def _diag_html(d: diagnostics.Diagnosis) -> str:
 # =========================================================================== device intelligence
 class DeviceIntelPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Device Intelligence", "Actividad de cada aparato según los escaneos: horario habitual, "
+        super().__init__("Identificación de aparatos", "Actividad de cada aparato según los escaneos: horario habitual, "
                          "tiempo conectado (estimado) y sistema operativo solo cuando hay pruebas.")
         self.main = main
         self.range = QComboBox()
@@ -362,7 +362,7 @@ class DeviceIntelPage(Page):
 # =========================================================================== anomaly detection
 class AnomalyPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Anomaly Detection", "Lo que se sale de lo habitual en tu red. Una anomalía no es un ataque: "
+        super().__init__("Anomalías", "Lo que se sale de lo habitual en tu red. Una anomalía no es un ataque: "
                          "cada una trae la evidencia, la confianza y varias explicaciones posibles.")
         self.main = main
         self.only_open = QCheckBox(t("Solo sin revisar"))
@@ -421,7 +421,7 @@ class AnomalyPage(Page):
 # =========================================================================== informes
 class ReportsPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Network Reports", "Informes diarios, semanales, mensuales o de un periodo, en PDF, HTML y "
+        super().__init__("Informes", "Informes diarios, semanales, mensuales o de un periodo, en PDF, HTML y "
                          "CSV. Solo con los datos guardados en este equipo.")
         self.main = main
         c = Card(t("Generar un informe"))
@@ -984,7 +984,7 @@ class SchedulesPage(Page):
 # =========================================================================== multi-red
 class NetworksPage(Page):
     def __init__(self, main: "MainWindow"):
-        super().__init__("Multi-red", "Todas las redes que WifiQuién ha visto desde este equipo (casa, trabajo, "
+        super().__init__("Redes guardadas", "Todas las redes que WifiQuién ha visto desde este equipo (casa, trabajo, "
                          "segunda residencia…). Los datos de cada una se guardan por separado.")
         self.main = main
         self.header.add_action(button(t("Renombrar"), None, self.rename))

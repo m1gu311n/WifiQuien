@@ -107,9 +107,9 @@ class TestGuiV081(unittest.TestCase):
         self.assertTrue(all(q.module == "RL" for q in st.quiz.quiz.questions))
 
         # glosario con términos SMR
-        glossary = page.tabs.widget(page.tabs.indexOf(page.asir) + 1)
+        glossary = page.glossary
         glossary.search.setText("RJ45")
-        self.assertIn("SMR", glossary.view.toPlainText())
+        self.assertIn("Básico", glossary.view.toPlainText())          # nivel, ya no «SMR»
 
         # minijuego en el laboratorio
         page.show_tab("lab")

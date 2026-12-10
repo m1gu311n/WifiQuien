@@ -21,9 +21,9 @@ FEATURES = {
 }
 FEATURE_LABEL = {
     "escaneo": "Escaneo de aparatos", "alertas": "Alertas", "auditoria": "Auditoría de seguridad",
-    "mapa": "Mapa de red", "historial": "Historial", "rendimiento": "Network Performance",
-    "diagnostico": "Diagnóstico inteligente", "trafico": "Traffic Intelligence",
-    "device_intel": "Device Intelligence", "anomalias": "Anomaly Detection", "informes": "Network Reports",
+    "mapa": "Mapa de red", "historial": "Historial", "rendimiento": "Rendimiento de la red",
+    "diagnostico": "Diagnóstico inteligente", "trafico": "Monitor de tráfico",
+    "device_intel": "Identificación de aparatos", "anomalias": "Anomalías", "informes": "Informes",
     "informes_programados": "Informes programados", "bloqueos_programados": "Bloqueos programados",
     "multi_red": "Varias redes", "gateway": "WifiQuién Gateway", "filtro_dns": "Filtro DNS",
     "limite_velocidad": "Límite de velocidad", "multi_sitio": "Varias ubicaciones (futuro)",

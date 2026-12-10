@@ -14,12 +14,19 @@ from wifiquien import learn_asir, learn_smr, subnetting
 from wifiquien.learn import LearnContext
 
 LEVELS: dict[str, tuple[str, dict[str, str]]] = {
-    "SMR": ("Sistemas Microinformáticos y Redes (grado medio)", learn_smr.MODULES),
-    "ASIR": ("Administración de Sistemas Informáticos en Red (grado superior)", learn_asir.MODULES),
+    "SMR": ("Nivel básico", learn_smr.MODULES),
+    "ASIR": ("Nivel avanzado", learn_asir.MODULES),
 }
 
 MODULE_LEVEL = {m: lvl for lvl, (_n, mods) in LEVELS.items() for m in mods}
 MODULE_NAMES = {m: name for _lvl, (_n, mods) in LEVELS.items() for m, name in mods.items()}
+
+# Etiquetas neutras para la interfaz (ya no se habla de SMR/ASIR, sino de nivel).
+LEVEL_LABELS = {"SMR": "Básico", "ASIR": "Avanzado"}
+
+
+def level_label(module: str) -> str:
+    return LEVEL_LABELS.get(MODULE_LEVEL.get(module, ""), "")
 
 
 def modules(level: str | None = None) -> list[str]:

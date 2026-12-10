@@ -2,51 +2,6 @@
 PIN de administración, actualización desde la app y número de serie del router."""
 
 EN_09 = {
-    # --- laboratorio DDoS (educativo/defensivo)
-    "Laboratorio DDoS": "DDoS lab",
-    "Laboratorio DDoS: formación <b>defensiva</b>. Aquí se explica cómo funcionan los ataques de denegación de "
-    "servicio en WiFi, cómo <b>detectarlos</b> y cómo <b>protegerte</b>. WifiQuién <b>no ejecuta ataques</b> de "
-    "ningún tipo, ni contra la red simulada.":
-        "DDoS lab: <b>defensive</b> training. It explains how denial-of-service attacks on WiFi work, how to "
-        "<b>detect</b> them and how to <b>protect</b> yourself. WifiQuién <b>does not run attacks</b> of any kind, "
-        "not even against the simulated network.",
-    "¿Está protegida tu red?": "Is your network protected?",
-    "Evaluado solo con lo que WifiQuién ya sabe (el cifrado de tu wifi). No se prueba ningún ataque.":
-        "Assessed only from what WifiQuién already knows (your wifi encryption). No attack is run.",
-    "Autoevaluación": "Self-check",
-    "Este equipo va por cable": "This computer is on a cable",
-    "Un ataque de deautenticación por radio no afecta a lo que va por cable. Para cámaras, NAS y equipos críticos, "
-    "el cable es la defensa más simple.":
-        "A radio deauthentication attack does not affect wired devices. For cameras, NAS and critical gear, a cable "
-        "is the simplest defence.",
-    "Tu wifi usa WPA3": "Your wifi uses WPA3",
-    "WPA3 exige marcos de gestión protegidos (802.11w/PMF). El ataque de deautenticación clásico no funciona contra "
-    "una red WPA3 bien configurada.":
-        "WPA3 requires protected management frames (802.11w/PMF). The classic deauthentication attack does not work "
-        "against a well-configured WPA3 network.",
-    "Tu wifi usa WPA2": "Your wifi uses WPA2",
-    "WPA2 protege tus datos, pero el ataque de deautenticación sigue siendo posible salvo que actives PMF (marcos "
-    "de gestión protegidos). Activa «WPA2/WPA3» y «PMF obligatorio» en el router, o pasa a WPA3.":
-        "WPA2 protects your data, but the deauthentication attack is still possible unless you enable PMF "
-        "(protected management frames). Turn on “WPA2/WPA3” and “PMF required” in the router, or move to WPA3.",
-    "Tu wifi usa WEP (obsoleto)": "Your wifi uses WEP (obsolete)",
-    "WEP está roto: ni protege tus datos ni frena un DoS. Cambia a WPA2/WPA3 cuanto antes; si el router no lo "
-    "permite, pide uno nuevo.":
-        "WEP is broken: it neither protects your data nor stops a DoS. Switch to WPA2/WPA3 as soon as possible; if "
-        "the router won't allow it, ask for a new one.",
-    "Tu wifi está abierto (sin contraseña)": "Your wifi is open (no password)",
-    "Sin cifrado, cualquiera a tiro de radio puede molestar la red y además leer tráfico. Pon WPA2/WPA3 con "
-    "contraseña ya.":
-        "With no encryption, anyone within radio range can disrupt the network and read traffic too. Set WPA2/WPA3 "
-        "with a password right away.",
-    "No se ha podido leer el cifrado del wifi": "Could not read the wifi encryption",
-    "Haz un escaneo con el wifi conectado, o míralo en Calidad del wifi. En el panel del router debería figurar como "
-    "WPA2 o WPA3.":
-        "Scan with wifi connected, or check it in Wifi quality. The router panel should list it as WPA2 or WPA3.",
-    "Mucho vecino en el mismo canal provoca cortes y lentitud que se parecen a un ataque. Cambiar de canal reduce "
-    "los falsos positivos y mejora la señal.":
-        "Many neighbours on the same channel cause drops and slowness that look like an attack. Changing channel "
-        "cuts false alarms and improves signal.",
     # --- diagnóstico
     "IP o nombre (para ping, traceroute y DNS también vale uno de Internet)":
         "IP or name (ping, traceroute and DNS also accept an Internet host)",

@@ -1,4 +1,4 @@
-# Guía de WifiQuién 0.9.0
+# Guía de WifiQuién 0.9.1
 
 Guía detallada de cómo funciona todo: de lo más básico a lo más avanzado. Cada apartado indica dónde está en el
 menú lateral, para qué sirve, cómo se usa y qué limitaciones tiene.
@@ -69,16 +69,17 @@ a partir de ahí, «nuevo» signifique de verdad «no lo había visto antes».
 
 - **Barra superior:** cuántos aparatos hay, cuántos son nuevos, la red, este equipo, el último escaneo, el botón
   de búsqueda (**Ctrl+K**) y «Escanear ahora».
-- **Menú lateral**, en seis secciones:
+- **Menú lateral**, corto y ordenado por propósito (0.9.0). Cada entrada agrupa en **pestañas** las páginas
+  relacionadas; no se ha quitado ninguna. Al pasar el ratón por una pestaña ves para qué sirve.
 
-| Sección | Páginas |
+| Sección | Entrada → pestañas |
 | --- | --- |
-| DASHBOARD | Inicio, Resumen de red |
-| MI RED | Dispositivos, Mapa de red, Multi-red, Historial, Presencia, Personas |
-| ANALÍTICA | Traffic Intelligence, Network Performance, Device Intelligence, Anomaly Detection, Network Reports, Velocidad y cortes, Calidad del wifi |
-| SEGURIDAD | Auditoría, Detector de intrusos, Alertas, Control de acceso |
-| ADMINISTRACIÓN | Router, Gateway, Reglas, Bloqueos programados |
-| SISTEMA | Configuración, Privacidad, Preferencias, Diagnóstico, Aprender |
+| APRENDIZAJE | **Aprender** → Ruta de aprendizaje, Estudiar, Ejercitarse, Laboratorio, Modo profesor |
+| MI RED | **Inicio** → Panel, Resumen del periodo · **Dispositivos** → Lista, Mapa, Identificación, Personas, Presencia, Historial |
+| RENDIMIENTO | **Conexión** → Velocidad y cortes, Rendimiento, Tráfico, Informes · **Wifi** → Calidad del wifi, Optimizador y cobertura |
+| SEGURIDAD | **Alertas** · **Auditoría** · **Intrusos y anomalías** → Detector de intrusos, Anomalías |
+| CONTROL | **Control de acceso** → Control de acceso, Reglas, Bloqueos programados · **Router y gateway** → Router, Gateway |
+| SISTEMA | **Configuración** → General, Preferencias, Privacidad, Redes guardadas, Diagnóstico · **Asistente IA** |
 
 - **Modo oscuro / claro:** botón al pie del menú. Se recuerda. Desde la 0.9.0 el **oscuro** (estética de ciberseguridad: fondo azul marino y cian) es la experiencia principal; el claro sigue a un clic.
 - **Bandeja del sistema:** si cierras la ventana con la vigilancia activada, WifiQuién sigue en la bandeja,
@@ -140,10 +141,6 @@ La lista de todos los aparatos que se han visto en esta red.
 
 **MAC privada (aleatoria):** muchos móviles cambian su MAC por cada red. WifiQuién lo indica y, cuando puede,
 fusiona el aparato por su nombre.
-
-### Laboratorio DDoS: entender y defenderte (0.9.0)
-
-En **Aprender → Modo laboratorio → Laboratorio DDoS**. Material **educativo y defensivo**: qué es un ataque de denegación de servicio, por qué el WiFi es vulnerable a nivel de enlace (capa 2), el ataque de deautenticación y, sobre todo, qué lo frena (802.11w/PMF, WPA3), cómo **detectarlo** y cómo **defender** tu red. Incluye una autoevaluación y un panel **«¿Está protegida tu red?»** que valora tu exposición con el cifrado del wifi que WifiQuién ya conoce. **No ejecuta ningún ataque**: es formación para protegerte.
 
 ### Ficha del aparato: Diagnóstico, Mensajes y Control (0.9.0)
 
@@ -613,13 +610,17 @@ Estado de la instalación:
 ### Aprender
 
 Para entender tu red:
-- fichas explicativas (IP, MAC, DHCP, DNS, NAT, wifi…) con datos de tu propia red;
-- test de repaso y glosario;
+- una **ruta de aprendizaje por temas** con progreso y certificado (ver abajo);
+- material a fondo, test y glosario;
 - práctica guiada y hoja de práctica (útil para clase).
 
-#### De SMR a ASIR (0.8.0 y 0.8.1)
+#### Ruta de aprendizaje y certificado (0.9.0)
 
-La pestaña **Aprender → SMR · ASIR** sirve para los dos ciclos de redes: **SMR** (grado medio: Redes Locales, Servicios en Red y Seguridad Informática) y **ASIR** (grado superior: PAR, SRI y SAD). En casi todos los apartados hay dos desplegables, **Nivel** y **Módulo**, para estudiar solo un tema o todo el itinerario. Los ejercicios tienen además **Tema** (por ejemplo «RL · Cableado: normas T568A y T568B» o «PAR · Subnetting y VLSM»).
+La pestaña principal de **Aprender → Ruta de aprendizaje** organiza las redes **por temas**, no por ciclos: Fundamentos de redes, Cableado y conexión, Direccionamiento IP y subredes, Conmutación y enrutamiento, Servicios de red, Redes wifi, y Seguridad y mantenimiento. Cada tema trae sus lecciones y un **test**; aciertas el 80% y el tema queda superado. Arriba ves tu **progreso** y, al completar **todos los temas** y la **práctica de laboratorio** (modo laboratorio, red simulada), se activa **Descargar certificado**: un certificado de WifiQuién en «Conocimientos en Redes y su mantenimiento», que puedes guardar como **PDF** o como página web, a tu nombre y con un código de verificación. El progreso se guarda en tu equipo y puedes reiniciarlo cuando quieras. No es un título oficial.
+
+#### Material y ejercicios
+
+La pestaña **Aprender → Material y ejercicios** reúne el temario completo, los ejercicios que se corrigen solos, las prácticas, los casos de avería, los tests, las calculadoras y los comandos. En casi todos los apartados hay dos desplegables, **Nivel** (básico o avanzado) y **Tema**, para estudiar solo una parte o todo.
 
 Lo que hay dentro:
 

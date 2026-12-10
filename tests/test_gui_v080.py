@@ -148,10 +148,9 @@ class TestGuiV080(unittest.TestCase):
         self.assertLess(asir.commands.table.rowCount(), 20)
 
         # glosario: incluye los términos ASIR
-        glossary = page.tabs.widget(page.tabs.count() - 4)
-        if hasattr(glossary, "search"):
-            glossary.search.setText("VLSM")
-            self.assertIn("ASIR", glossary.view.toPlainText())
+        glossary = page.glossary
+        glossary.search.setText("VLSM")
+        self.assertIn("Avanzado", glossary.view.toPlainText())          # nivel, ya no «ASIR»
         time.sleep(0)
         win._quitting = True
         win.close()

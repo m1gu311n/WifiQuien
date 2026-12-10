@@ -44,47 +44,45 @@ from wifiquien.ui.pages_pro import (
     PreferencesPage, PrivacyPage, ReportsPage, RulesPage, SchedulesPage,
 )
 from wifiquien.ui.pages_v07 import AssistantPage, WifiOptimizerPage
+from wifiquien.ui.hub import HubPage
 
 ICON_FILE = Path(__file__).resolve().parent.parent / "data" / "wifiquien.png"
 
 NAV = [
-    ("section", "DASHBOARD"),
-    ("home", "home", "Inicio"),
-    ("overview", "speed", "Resumen de red"),
-    ("section", "MI RED"),
-    ("devices", "devices", "Dispositivos"),
-    ("map", "map", "Mapa de red"),
-    ("networks", "router", "Multi-red"),
-    ("history", "history", "Historial"),
-    ("presence", "presence", "Presencia"),
-    ("people", "people", "Personas"),
-    ("section", "ANALÍTICA"),
-    ("traffic", "traffic", "Traffic Intelligence"),
-    ("performance", "speed", "Network Performance"),
-    ("device_intel", "devices", "Device Intelligence"),
-    ("anomalies", "intrusion", "Anomaly Detection"),
-    ("reports", "history", "Network Reports"),
-    ("connection", "speed", "Velocidad y cortes"),
-    ("wifi", "wifi", "Calidad del wifi"),
-    ("optimizer", "wifi", "Optimizador y cobertura"),
-    ("section", "SEGURIDAD"),
-    ("audit", "audit", "Auditoría"),
-    ("intrusion", "intrusion", "Detector de intrusos"),
-    ("alerts", "bell", "Alertas"),
-    ("access", "lock", "Control de acceso"),
-    ("section", "ADMINISTRACIÓN"),
-    ("router", "router", "Router"),
-    ("gateway", "router", "Gateway"),
-    ("rules", "lock", "Reglas"),
-    ("schedules", "history", "Bloqueos programados"),
-    ("section", "SISTEMA"),
-    ("settings", "settings", "Configuración"),
-    ("privacy", "lock", "Privacidad"),
-    ("preferences", "settings", "Preferencias"),
-    ("assistant", "learn", "Asistente IA"),
-    ("diagnostics", "audit", "Diagnóstico"),
+    ("section", "APRENDIZAJE"),
     ("learn", "learn", "Aprender"),
+    ("section", "MI RED"),
+    ("hub_home", "home", "Inicio"),
+    ("hub_devices", "devices", "Dispositivos"),
+    ("section", "RENDIMIENTO"),
+    ("hub_connection", "speed", "Conexión"),
+    ("hub_wifi", "wifi", "Wifi"),
+    ("section", "SEGURIDAD"),
+    ("alerts", "bell", "Alertas"),
+    ("audit", "audit", "Auditoría"),
+    ("hub_threats", "intrusion", "Intrusos y anomalías"),
+    ("section", "CONTROL"),
+    ("hub_control", "lock", "Control de acceso"),
+    ("hub_router", "router", "Router y gateway"),
+    ("section", "SISTEMA"),
+    ("hub_settings", "settings", "Configuración"),
+    ("assistant", "learn", "Asistente IA"),
 ]
+# Centros: una entrada del menú con varias páginas en pestañas (clave de página, nombre de la pestaña).
+HUBS: dict[str, list[tuple[str, str]]] = {
+    "hub_home": [("home", "Panel"), ("overview", "Resumen del periodo")],
+    "hub_devices": [("devices", "Lista"), ("map", "Mapa"), ("device_intel", "Identificación"),
+                    ("people", "Personas"), ("presence", "Presencia"), ("history", "Historial")],
+    "hub_connection": [("connection", "Velocidad y cortes"), ("performance", "Rendimiento"), ("traffic", "Tráfico"),
+                       ("reports", "Informes")],
+    "hub_wifi": [("wifi", "Calidad del wifi"), ("optimizer", "Optimizador y cobertura")],
+    "hub_threats": [("intrusion", "Detector de intrusos"), ("anomalies", "Anomalías")],
+    "hub_control": [("access", "Control de acceso"), ("rules", "Reglas"), ("schedules", "Bloqueos programados")],
+    "hub_router": [("router", "Router"), ("gateway", "Gateway")],
+    "hub_settings": [("settings", "General"), ("preferences", "Preferencias"), ("privacy", "Privacidad"),
+                     ("networks", "Redes guardadas"), ("diagnostics", "Diagnóstico")],
+}
+HUB_OF = {page: hub for hub, items in HUBS.items() for page, _text in items}
 # páginas que viven dentro de otra (clave -> (página que la contiene, pestaña))
 EMBEDDED = {"security": ("audit", 1)}
 
@@ -221,10 +219,13 @@ class MainWindow(QMainWindow):
             "privacy": PrivacyPage(self), "preferences": PreferencesPage(self), "diagnostics": InstallDiagPage(self),
             "optimizer": WifiOptimizerPage(self), "assistant": AssistantPage(self),
         }
+        self.hubs = {key: HubPage(self, key, items) for key, items in HUBS.items()}
         for key, page in self.pages.items():
-            if key not in EMBEDDED:
+            if key not in EMBEDDED and key not in HUB_OF:
                 self.stack.addWidget(page)
-        self.nav.setCurrentRow(self._nav_rows.get(current, self._nav_rows["home"]))
+        for hub in self.hubs.values():
+            self.stack.addWidget(hub)
+        self._select(current if (current in self.pages or current in self.hubs) else "home")
 
     def rebuild_ui(self, mode: str | None = None) -> None:
         """Vuelve a construir toda la interfaz (cambio de tema claro/oscuro)."""
@@ -240,7 +241,16 @@ class MainWindow(QMainWindow):
 
     def current_page_key(self) -> str:
         w = self.stack.currentWidget() if hasattr(self, "stack") else None
+        if isinstance(w, HubPage):
+            return w.current_key()
         return next((k for k, p in getattr(self, "pages", {}).items() if p is w), "home")
+
+    def is_showing(self, key: str) -> bool:
+        """¿Está la página `key` a la vista (sola o como pestaña activa de su centro)?"""
+        w = self.stack.currentWidget() if hasattr(self, "stack") else None
+        if w is not None and w is self.pages.get(key):
+            return True
+        return isinstance(w, HubPage) and w.current_key() == key
 
     def toggle_theme(self) -> None:
         self.rebuild_ui("claro" if theme.is_dark() else "oscuro")
@@ -287,6 +297,8 @@ class MainWindow(QMainWindow):
                 self._nav_rows[key] = self.nav.count()
                 self._nav_items[key] = it
             self.nav.addItem(it)
+        for page_key, hub_key in HUB_OF.items():
+            self._nav_items[page_key] = self._nav_items[hub_key]
         self.nav.currentItemChanged.connect(self._on_nav)
         lay.addWidget(self.nav, 1)
         self.b_theme = QPushButton()
@@ -346,19 +358,31 @@ class MainWindow(QMainWindow):
             if previous is not None:
                 self.nav.setCurrentItem(previous)
             return
+        hub = self.hubs.get(key)
+        if hub is not None:
+            self.stack.setCurrentWidget(hub)
+            hub.refresh_visible()
+            return
         page = self.pages.get(key)
         if page is not None:
             self.stack.setCurrentWidget(page)
             if key in ("map", "traffic"):
                 page.refresh()
 
-    def go(self, key: str) -> None:
+    def _select(self, key: str) -> None:
         if key in EMBEDDED:
             parent, tab = EMBEDDED[key]
-            self.nav.setCurrentRow(self._nav_rows[parent])
+            self._select(parent)
             getattr(self.pages[parent], "show_tab", lambda _i: None)(tab)
+        elif key in HUB_OF:
+            hub_key = HUB_OF[key]
+            self.hubs[hub_key].show_key(key)
+            self.nav.setCurrentRow(self._nav_rows[hub_key])
         elif key in self._nav_rows:
             self.nav.setCurrentRow(self._nav_rows[key])
+
+    def go(self, key: str) -> None:
+        self._select(key)
         if self.isHidden():
             self.show_window()
 
@@ -649,7 +673,7 @@ class MainWindow(QMainWindow):
         self.devices.sort(key=lambda d: (not d.is_new, not d.is_gateway, ip_key(d.ip)))
         self._refresh_topbar()
         for key, page in self.pages.items():
-            if key == "map" and self.stack.currentWidget() is not page:
+            if key == "map" and not self.is_showing("map"):
                 continue  # el mapa se dibuja al abrirlo
             page.refresh()
         new = sum(d.is_new for d in self.devices)
@@ -921,7 +945,7 @@ class MainWindow(QMainWindow):
                         live[m.device_key] = cur
                 self.gateway_usage_live = {k: (v[0], v[1]) for k, v in live.items()}
             self._gw_usage_prev = (now_t, {d["ip"]: d for d in devices if d.get("ip")})
-            if self.stack.currentWidget() is self.pages["traffic"]:
+            if self.is_showing("traffic"):
                 self.pages["traffic"].refresh()
             if done:
                 done()
@@ -1036,7 +1060,7 @@ class MainWindow(QMainWindow):
                 self.refresh_gateway_status()
             self.poll_gateway_usage()
         for key in ("rules", "schedules"):
-            if self.stack.currentWidget() is self.pages[key]:
+            if self.is_showing(key):
                 self.pages[key].refresh()
 
     def own_macs(self) -> set[str]:
@@ -1199,7 +1223,7 @@ class MainWindow(QMainWindow):
             if wiz.result_monitor:
                 self.set_monitoring(True)
             self.apply_alert_settings()
-            self.rebuild_ui(self.store.get_setting("theme", "claro"))
+            self.rebuild_ui(self.store.get_setting("theme", "oscuro"))
         else:
             self.store.set_setting("notice_shown", "1")
 

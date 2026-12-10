@@ -19,13 +19,13 @@ from PySide6.QtWidgets import (
 from wifiquien import APP_NAME, learn_asir, practice, study, subnetting
 from wifiquien.i18n import t
 from wifiquien.ui import theme
-from wifiquien.ui.common import Card, Notice, Pill, button, clear_layout, label, scroll_page
+from wifiquien.ui.common import Card, Pill, button, clear_layout, label, scroll_page
 from wifiquien.ui.dialogs import QuizWidget
 
 if TYPE_CHECKING:
     from wifiquien.ui.window import MainWindow
 
-LEVEL_ITEMS = [("Todos los niveles", None), ("SMR · grado medio", "SMR"), ("ASIR · grado superior", "ASIR")]
+LEVEL_ITEMS = [("Todos los temas", None), ("Básico", "SMR"), ("Avanzado", "ASIR")]
 
 
 def _css() -> str:
@@ -64,7 +64,7 @@ class LevelFilter(QWidget):
         self.module.clear()
         self.module.addItem(t("Todos los módulos"), None)
         for code in study.modules(self.level_code()):
-            self.module.addItem(f"{study.MODULE_LEVEL[code]} · {code} · {t(study.MODULE_NAMES[code])}", code)
+            self.module.addItem(f"{study.level_label(code)} · {t(study.MODULE_NAMES[code])}", code)
         self.module.blockSignals(False)
 
     def _level_changed(self, _i) -> None:
@@ -123,7 +123,7 @@ class _Syllabus(QWidget):
         self.toc.blockSignals(True)
         self.toc.clear()
         for i, c in enumerate(self.cards, 1):
-            self.toc.addItem(f"{study.MODULE_LEVEL[c.module]} · {c.module} · {i}. {c.title}")
+            self.toc.addItem(f"{i}. {c.title}  ·  {study.level_label(c.module)}")
             self.toc.item(self.toc.count() - 1).setToolTip(c.title)
         self.toc.blockSignals(False)
         self.toc.setCurrentRow(0 if self.cards else -1)
@@ -134,8 +134,8 @@ class _Syllabus(QWidget):
             self.browser.setHtml("")
             return
         c = self.cards[idx]
-        lvl = study.MODULE_LEVEL[c.module]
-        mod = f"<p style='color:{theme.MUTED}'>{lvl} · {c.module} · {t(study.MODULE_NAMES[c.module])}</p>"
+        lvl = study.level_label(c.module)
+        mod = f"<p style='color:{theme.MUTED}'>{t(study.MODULE_NAMES[c.module])} · {lvl}</p>"
         self.browser.setHtml(f"{_css()}{mod}<h2>{c.title}</h2>{c.body}")
         self.cmd_label.setText(c.command)
         self.cmd_hint.setText(c.command_hint)
@@ -531,8 +531,8 @@ class _Practices(QWidget):
         top = QHBoxLayout()
         top.addWidget(label(t("Nivel:")))
         self.level = QComboBox()
-        self.level.addItem(t("SMR · grado medio"))
-        self.level.addItem(t("ASIR · grado superior"))
+        self.level.addItem(t("Nivel básico"))
+        self.level.addItem(t("Nivel avanzado"))
         top.addWidget(self.level)
         top.addStretch()
         lay.addLayout(top)
@@ -575,7 +575,7 @@ class _Cases(QWidget):
         self._update_score()
 
     def _card(self, case) -> Card:
-        card = Card(f"{study.MODULE_LEVEL[case.module]} · {case.module} · {case.title}")
+        card = Card(f"{case.title}  ·  {t(study.MODULE_NAMES[case.module])} · {study.level_label(case.module)}")
         situation = QTextBrowser()
         situation.setHtml(_css() + case.situation)
         situation.setMaximumHeight(150)
@@ -680,15 +680,14 @@ class _Commands(QWidget):
 
 # ----------------------------------------------------------------------------------------------- todo
 class StudyTab(QWidget):
+    """«Estudiar»: temario por temas, glosario y comandos. Los ejercicios, tests, casos, calculadoras y prácticas se
+    crean aquí (y siguen siendo atributos de esta pestaña) pero la página Aprender los coloca donde tocan."""
+
     def __init__(self, main: "MainWindow"):
         super().__init__()
         self.main = main
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
-        lay.addWidget(Notice(t("De <b>SMR</b> (grado medio: Redes Locales, Servicios en Red, Seguridad Informática) a "
-                               "<b>ASIR</b> (grado superior: PAR, SRI y SAD), con tu red como ejemplo. Elige nivel y "
-                               "módulo en cada apartado: temario, ejercicios por tema que se corrigen solos, prácticas, "
-                               "averías para diagnosticar y tests tipo examen."), "info", "🎓"))
         self.tabs = QTabWidget()
         self.syllabus = _Syllabus(main)
         self.tools = _Tools(main)
@@ -699,11 +698,6 @@ class StudyTab(QWidget):
         self.quiz = _Quiz()
         self.commands = _Commands()
         self.tabs.addTab(self.syllabus, "📚  " + t("Temario"))
-        self.tabs.addTab(self.exercises, "📝  " + t("Ejercicios"))
-        self.tabs.addTab(self.practices, "🧪  " + t("Prácticas"))
-        self.tabs.addTab(self.cases, "🔍  " + t("Casos prácticos"))
-        self.tabs.addTab(self.quiz, "✅  " + t("Exámenes tipo test"))
-        self.tabs.addTab(self.tools, "🧮  " + t("Calculadoras"))
         self.tabs.addTab(self.commands, "⌨️  " + t("Comandos"))
         lay.addWidget(self.tabs, 1)
 

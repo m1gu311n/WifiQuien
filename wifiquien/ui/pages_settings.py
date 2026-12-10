@@ -36,7 +36,7 @@ class SettingsPage(Page):
         self.theme = QComboBox()
         self.theme.addItem(t("Claro"), "claro")
         self.theme.addItem(t("Oscuro"), "oscuro")
-        self.theme.setCurrentIndex(max(0, self.theme.findData(store.get_setting("theme", "claro"))))
+        self.theme.setCurrentIndex(max(0, self.theme.findData(store.get_setting("theme", "oscuro"))))
         self.theme.currentIndexChanged.connect(lambda: self.main.rebuild_ui(self.theme.currentData()))
         arow.addWidget(self.theme)
         arow.addStretch()
