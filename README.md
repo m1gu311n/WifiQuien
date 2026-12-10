@@ -153,6 +153,15 @@ catalán, gallego, euskera y portugués (traducción parcial: menús, botones y 
 - Corregido: en Windows en español, los aparatos que respondían en menos de 1 ms (`tiempo<1m`) salían como «sin
   respuesta».
 - Línea de órdenes: `ping`, `traza`, `resolver`, `tcp`, `agente` y `actualizar`.
+- **Nuevo aspecto: tema oscuro de ciberseguridad.** El modo oscuro pasa a ser la experiencia principal, con fondos
+  azul marino, cian tecnológico como color de marca y azul/violeta/verde/rojo para información, laboratorio, estado
+  correcto y alerta. Aplicado a toda la interfaz desde el sistema de temas de Qt (`theme.py`); el modo claro sigue
+  disponible con el botón de la esquina.
+- **Laboratorio DDoS (educativo y defensivo).** Dentro de Aprender → Modo laboratorio. Explica qué es un DoS, por
+  qué el WiFi es vulnerable a nivel de enlace, qué lo frena (802.11w/PMF, WPA3), cómo **detectarlo** y cómo
+  **defender** tu red, con una autoevaluación y un panel «¿Está protegida tu red?» que usa el cifrado que WifiQuién
+  ya detecta. **No ejecuta ningún ataque** (ni deauth, ni inundación, ni interferencias): es formación para
+  protegerte.
 
 ### Nuevo en la 0.8.3: auditoría completa
 

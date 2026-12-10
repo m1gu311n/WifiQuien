@@ -70,6 +70,8 @@ class TestGuiSmoke(unittest.TestCase):
             self.app.processEvents()
         win.pages["access"].refresh()
         win.run_audit(save=True)
+        win.rebuild_ui("claro")           # el oscuro es el tema por defecto desde la 0.9.0
+        self.assertFalse(theme.is_dark())
         win.toggle_theme()
         self.assertTrue(theme.is_dark())
         for key in ("home", "traffic", "audit", "alerts", "access", "intrusion", "map"):

@@ -80,7 +80,7 @@ a partir de ahí, «nuevo» signifique de verdad «no lo había visto antes».
 | ADMINISTRACIÓN | Router, Gateway, Reglas, Bloqueos programados |
 | SISTEMA | Configuración, Privacidad, Preferencias, Diagnóstico, Aprender |
 
-- **Modo oscuro / claro:** botón al pie del menú. Se recuerda.
+- **Modo oscuro / claro:** botón al pie del menú. Se recuerda. Desde la 0.9.0 el **oscuro** (estética de ciberseguridad: fondo azul marino y cian) es la experiencia principal; el claro sigue a un clic.
 - **Bandeja del sistema:** si cierras la ventana con la vigilancia activada, WifiQuién sigue en la bandeja,
   escaneando y avisando.
 - **Búsqueda global (Ctrl+K):** escribe un nombre, una IP, una MAC o el nombre de una función y salta
@@ -140,6 +140,10 @@ La lista de todos los aparatos que se han visto en esta red.
 
 **MAC privada (aleatoria):** muchos móviles cambian su MAC por cada red. WifiQuién lo indica y, cuando puede,
 fusiona el aparato por su nombre.
+
+### Laboratorio DDoS: entender y defenderte (0.9.0)
+
+En **Aprender → Modo laboratorio → Laboratorio DDoS**. Material **educativo y defensivo**: qué es un ataque de denegación de servicio, por qué el WiFi es vulnerable a nivel de enlace (capa 2), el ataque de deautenticación y, sobre todo, qué lo frena (802.11w/PMF, WPA3), cómo **detectarlo** y cómo **defender** tu red. Incluye una autoevaluación y un panel **«¿Está protegida tu red?»** que valora tu exposición con el cifrado del wifi que WifiQuién ya conoce. **No ejecuta ningún ataque**: es formación para protegerte.
 
 ### Ficha del aparato: Diagnóstico, Mensajes y Control (0.9.0)
 

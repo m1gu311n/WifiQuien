@@ -164,7 +164,7 @@ class MainWindow(QMainWindow):
         self._gw_usage_prev: tuple[float, dict] | None = None
         self._usage_busy = False
         self._load_router_cache()
-        theme.apply(QApplication.instance(), self.store.get_setting("theme", "claro"))
+        theme.apply(QApplication.instance(), self.store.get_setting("theme", "oscuro"))
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1280, 820)

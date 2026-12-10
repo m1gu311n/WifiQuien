@@ -22,6 +22,7 @@ LIGHT = {
     "DANGER": "#c8373a", "DANGER_SOFT": "#fbe8e8",
     "WARN": "#a86b00", "WARN_SOFT": "#fdf1db",
     "INFO": "#3462c4", "INFO_SOFT": "#e6edfb",
+    "VIOLET": "#7c3aed", "VIOLET_SOFT": "#ece7fb",
     "NEUTRAL_SOFT": "#edf0f4",
     "SIDEBAR": "#111b25", "SIDEBAR_TEXT": "#b9c5d1", "SIDEBAR_HOVER": "#1b2835", "SIDEBAR_MUTED": "#6b7d8f",
     "SCROLL": "#cbd3dc", "SCROLL_HOVER": "#a9b5c2", "CHART_GRID": "#edf0f4", "CHART_BAR": "#bcc7d2",
@@ -29,18 +30,21 @@ LIGHT = {
     "DISABLED_BG": "#f3f5f7", "DISABLED_TEXT": "#a3adb8", "PRIMARY_DISABLED": "#9fcfcb",
 }
 
+# Modo oscuro «ciberseguridad»: fondos azul marino muy oscuros, cian tecnológico como color de marca,
+# y azul/violeta/verde/rojo para información, laboratorio, estado correcto y alerta.
 DARK = {
-    "BG": "#0d1319", "SURFACE": "#141c24", "SURFACE_2": "#18212b", "BORDER": "#253240", "LINE": "#1d2833",
-    "TEXT": "#e3e9ef", "MUTED": "#91a0b0", "FAINT": "#5f6f80",
-    "ACCENT": "#2dbcae", "ACCENT_DARK": "#25a397", "ACCENT_SOFT": "#12312f", "ON_ACCENT": "#06201d",
-    "DANGER": "#f07070", "DANGER_SOFT": "#3a1c1f",
-    "WARN": "#e6a940", "WARN_SOFT": "#36290f",
-    "INFO": "#78a2f2", "INFO_SOFT": "#1a2742",
-    "NEUTRAL_SOFT": "#1c2630",
-    "SIDEBAR": "#0a0f14", "SIDEBAR_TEXT": "#aebbc8", "SIDEBAR_HOVER": "#151f29", "SIDEBAR_MUTED": "#5c6d7e",
-    "SCROLL": "#2b3846", "SCROLL_HOVER": "#3b4b5c", "CHART_GRID": "#1f2a35", "CHART_BAR": "#3a4a5a",
-    "LINK_LINE": "#304050", "CODE_BG": "#1c2732", "TOOLTIP_BG": "#e3e9ef", "TOOLTIP_TEXT": "#0d1319",
-    "DISABLED_BG": "#161e26", "DISABLED_TEXT": "#55636f", "PRIMARY_DISABLED": "#1f5550",
+    "BG": "#080d18", "SURFACE": "#111c2e", "SURFACE_2": "#0d1524", "BORDER": "#243248", "LINE": "#1a2740",
+    "TEXT": "#f1f5f9", "MUTED": "#94a3b8", "FAINT": "#5a6b80",
+    "ACCENT": "#06b6d4", "ACCENT_DARK": "#0891b2", "ACCENT_SOFT": "#0b2e3a", "ON_ACCENT": "#04202a",
+    "DANGER": "#ef4444", "DANGER_SOFT": "#2c1518",
+    "WARN": "#f59e0b", "WARN_SOFT": "#2e2410",
+    "INFO": "#3b82f6", "INFO_SOFT": "#13223f",
+    "VIOLET": "#8b5cf6", "VIOLET_SOFT": "#1d1740",
+    "NEUTRAL_SOFT": "#16202f",
+    "SIDEBAR": "#060a12", "SIDEBAR_TEXT": "#aab7c6", "SIDEBAR_HOVER": "#121d2e", "SIDEBAR_MUTED": "#5b6b7d",
+    "SCROLL": "#243248", "SCROLL_HOVER": "#35485f", "CHART_GRID": "#1a2638", "CHART_BAR": "#33465c",
+    "LINK_LINE": "#243248", "CODE_BG": "#0c1626", "TOOLTIP_BG": "#f1f5f9", "TOOLTIP_TEXT": "#080d18",
+    "DISABLED_BG": "#111b29", "DISABLED_TEXT": "#4b5a6b", "PRIMARY_DISABLED": "#0a4a56",
 }
 
 MODES = {"claro": LIGHT, "oscuro": DARK}
@@ -52,6 +56,7 @@ FONT_MONO = "Cascadia Mono"
 BG = SURFACE = SURFACE_2 = BORDER = LINE = TEXT = MUTED = FAINT = ""
 ACCENT = ACCENT_DARK = ACCENT_SOFT = ON_ACCENT = ""
 DANGER = DANGER_SOFT = WARN = WARN_SOFT = INFO = INFO_SOFT = NEUTRAL_SOFT = ""
+VIOLET = VIOLET_SOFT = ""
 SIDEBAR = SIDEBAR_TEXT = SIDEBAR_HOVER = SIDEBAR_MUTED = ""
 SCROLL = SCROLL_HOVER = CHART_GRID = CHART_BAR = LINK_LINE = CODE_BG = TOOLTIP_BG = TOOLTIP_TEXT = ""
 DISABLED_BG = DISABLED_TEXT = PRIMARY_DISABLED = ""
@@ -78,7 +83,7 @@ def set_mode(mode: str) -> None:
         "baja": (INFO, INFO_SOFT),
         "media": (WARN, WARN_SOFT),
         "alta": (DANGER, DANGER_SOFT),
-        "critica": ("#ffffff" if MODE == "claro" else "#1a0607", DANGER),
+        "critica": ("#ffffff", DANGER),
     }
 
 

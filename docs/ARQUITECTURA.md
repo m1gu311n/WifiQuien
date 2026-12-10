@@ -64,6 +64,7 @@ wifiquien/
   subnetting.py     calculadora IPv4/IPv6, VLSM y ejercicios con semilla (0.8.0)
   learn_asir.py     temario ASIR (PAR, SRI, SAD), preguntas, casos y comandos (0.8.0)
   learn_smr.py      temario SMR (RL, SR, SI), preguntas, casos y ejercicios (0.8.1)
+  learn_ddos.py     laboratorio DDoS: teoría, detección y defensa; sin código de ataque (0.9.0)
   study.py          itinerario SMR → ASIR: filtros por nivel y módulo, exámenes y corrección (0.8.1)
   game.py           lógica del minijuego «Carrera de paquetes» (0.8.1)
   mqtt.py           cliente MQTT 3.1.1 mínimo y mensajes de Home Assistant (0.5.0)
@@ -82,7 +83,7 @@ wifiquien/
     pages_*.py      páginas
     pages_extra.py  piezas de la 0.5.0 (tarjetas, Personas, laboratorio, pcap, profesor, MQTT, asistente, Ctrl+K)
 docs/ARQUITECTURA.md  este documento
-tests/            pruebas automáticas (325), incluida una prueba de humo de la interfaz sin pantalla
+tests/            pruebas automáticas (336), incluida una prueba de humo de la interfaz sin pantalla
 .github/workflows pruebas en Windows/Linux/macOS y publicación de versiones (con firma opcional)
 packaging/        .exe, instalador de Windows y paquete de Linux
 ```
@@ -334,7 +335,7 @@ Nunca se usan desautenticación wifi, ARP spoofing, inundación ni explotación 
 ```powershell
 py -m pip install PySide6
 py -m wifiquien gui                       # la ventana
-py -m unittest discover -s tests -v       # 325 pruebas (las de interfaz se ejecutan sin pantalla)
+py -m unittest discover -s tests -v       # 336 pruebas (las de interfaz se ejecutan sin pantalla)
 ```
 
 Configuración (tabla `settings`): `theme` (claro/oscuro), `language`, `alerts` e `interval` (vigilancia en

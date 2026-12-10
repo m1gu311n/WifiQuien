@@ -642,8 +642,83 @@ class HostTab(QWidget):
 
 
 # =========================================================================== clase
+class DdosLabTab(QWidget):
+    """Laboratorio DDoS: material EDUCATIVO y DEFENSIVO. No ataca nada; explica, detecta y defiende."""
+
+    def __init__(self, main: "MainWindow"):
+        super().__init__()
+        from wifiquien import learn_ddos
+        from wifiquien.ui.dialogs import QuizWidget
+
+        self.main = main
+        self.learn_ddos = learn_ddos
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 12, 0, 0)
+        banner = Notice(t("Laboratorio DDoS: formación <b>defensiva</b>. Aquí se explica cómo funcionan los ataques "
+                          "de denegación de servicio en WiFi, cómo <b>detectarlos</b> y cómo <b>protegerte</b>. "
+                          "WifiQuién <b>no ejecuta ataques</b> de ningún tipo, ni contra la red simulada."), "info",
+                        "🛡")
+        banner.setStyleSheet(f"background:{theme.VIOLET_SOFT}; color:{theme.VIOLET}; border:1px solid {theme.VIOLET}; "
+                             "border-radius:8px; padding:8px 10px;")
+        outer.addWidget(banner)
+
+        split = QSplitter(Qt.Horizontal)
+        self.toc = QListWidget()
+        self.toc.setObjectName("plain")
+        self.toc.setMaximumWidth(240)
+        for c in learn_ddos.CARDS:
+            self.toc.addItem(c.title)
+        self.toc.currentRowChanged.connect(self.show_card)
+        split.addWidget(self.toc)
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        self.browser = QTextBrowser()
+        rl.addWidget(self.browser, 1)
+        self.exposure = Card(t("¿Está protegida tu red?"),
+                             t("Evaluado solo con lo que WifiQuién ya sabe (el cifrado de tu wifi). No se prueba "
+                               "ningún ataque."))
+        exp_wrap = QWidget()
+        self.exp_body = QVBoxLayout(exp_wrap)
+        self.exp_body.setContentsMargins(0, 0, 0, 0)
+        self.exposure.add(exp_wrap)
+        rl.addWidget(self.exposure)
+        split.addWidget(right)
+        split.setSizes([240, 620])
+        outer.addWidget(split, 1)
+
+        quiz_card = Card(t("Autoevaluación"))
+        self.quiz = QuizWidget(source=learn_ddos.quiz)
+        quiz_card.add(self.quiz, 1)
+        outer.addWidget(quiz_card)
+        self.toc.setCurrentRow(0)
+        self.refresh()
+
+    def show_card(self, idx: int) -> None:
+        if 0 <= idx < len(self.learn_ddos.CARDS):
+            c = self.learn_ddos.CARDS[idx]
+            css = (f"<style>body{{color:{theme.TEXT};}} h2{{color:{theme.VIOLET};font-size:14pt;}} "
+                   f"b{{color:{theme.TEXT};}} .muted{{color:{theme.MUTED};}} a{{color:{theme.ACCENT};}}</style>")
+            self.browser.setHtml(f"{css}<h2>{c.title}</h2>{c.body}")
+
+    def refresh(self) -> None:
+        clear_layout(self.exp_body)
+        m = self.main
+        wifi = getattr(m, "wifi_status", None)
+        auth = wifi.auth if wifi else None
+        wired = m.own_link() == "Cable" if hasattr(m, "own_link") else False
+        neigh = len(wifi.same_channel) if wifi else 0
+        items = self.learn_ddos.exposure(auth, wired=wired, neighbors_same_channel=neigh)
+        for it in items:
+            row = QHBoxLayout()
+            row.addWidget(Pill(it.level))
+            txt = label(f"<b>{t(it.title)}</b> — {t(it.detail)}", wrap=True)
+            row.addWidget(txt, 1)
+            self.exp_body.addLayout(row)
+
+
 class LabTab(QWidget):
-    """Modo laboratorio (red simulada) y, al lado, el minijuego para quien aún no quiere entrar."""
+    """Modo laboratorio (red simulada), laboratorio DDoS educativo y el minijuego para quien aún no quiere entrar."""
 
     def __init__(self, main: "MainWindow"):
         super().__init__()
@@ -657,8 +732,10 @@ class LabTab(QWidget):
         self.tabs = QTabWidget()
         lab_page = QWidget()
         self.game = PacketGame(main)
+        self.ddos = DdosLabTab(main)
         self.tabs.addTab(self.game, "🎮  " + t("Minijuego: Carrera de paquetes"))
         self.tabs.addTab(lab_page, "🧪  " + t("Laboratorio (red simulada)"))
+        self.tabs.addTab(self.ddos, "🛡  " + t("Laboratorio DDoS"))
         outer.addWidget(self.tabs, 1)
         lay = QVBoxLayout(lab_page)
         lay.setContentsMargins(0, 12, 0, 0)
@@ -684,6 +761,7 @@ class LabTab(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
+        self.ddos.refresh()
         on = self.main.lab_mode
         if on and not getattr(self, "_lab_was_on", False):
             self.tabs.setCurrentIndex(1)          # al entrar en el laboratorio se ve su guion (solo una vez)
