@@ -1,0 +1,75 @@
+//! Vigilancia en segundo plano, en un hilo aparte:
+//! - cada minuto, si está activada: comprueba la conexión, apunta los cortes y lee el tráfico;
+//! - cada N minutos, si está activada: escanea la red y genera las alertas;
+//! - una vez al día: borra las medidas antiguas según la retención configurada.
+
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use wifiquien_core::db::Store;
+
+use crate::{AppState, conn, do_scan};
+
+#[derive(Clone, Serialize)]
+struct Notice {
+    text: String,
+}
+
+fn setting(state: &AppState, key: &str, default: &str) -> String {
+    state.store.lock().unwrap().get_setting(key).ok().flatten().unwrap_or_else(|| default.to_string())
+}
+
+/// Los cortes también son una categoría de alerta («Cortes de conexión»): se notifican si está activada.
+fn notify_connection(app: &AppHandle, state: &AppState, text: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let wanted = {
+        let store = state.store.lock().unwrap();
+        let c = wifiquien_core::alerts::AlertCenter::new(&store);
+        c.enabled(wifiquien_core::alerts::CAT_CONNECTION) && c.notifies(wifiquien_core::alerts::CAT_CONNECTION)
+    };
+    if wanted {
+        let _ = app.notification().builder().title("Conexión").body(text).show();
+    }
+}
+
+pub fn start(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last_scan = Instant::now();
+        let mut last_cleanup: Option<Instant> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            let state = app.state::<AppState>();
+
+            if setting(&state, "monitor", "0") == "1" {
+                if let Ok((s, notice)) = conn::check_and_record(&state) {
+                    let _ = app.emit("conn-state", &s);
+                    if let Some(text) = notice {
+                        notify_connection(&app, &state, &text);
+                        let _ = app.emit("conn-notice", Notice { text });
+                    }
+                }
+                if let (Ok(network), Ok(store)) = (crate::network(&state), Store::open(None)) {
+                    let mac = state.local.lock().unwrap().as_ref().and_then(|l| l.mac.clone());
+                    let now = conn::sample_traffic(&state, &store, &network, mac.as_deref());
+                    let _ = app.emit("traffic", &now);
+                }
+            }
+
+            let minutes: u64 = setting(&state, "interval", "15").parse().unwrap_or(15).clamp(5, 240);
+            if setting(&state, "alerts", "0") == "1" && last_scan.elapsed() >= Duration::from_secs(minutes * 60) {
+                last_scan = Instant::now();
+                if let Ok(summary) = do_scan(&app, false) {
+                    let _ = app.emit("scan-done", summary.new_count);
+                }
+            }
+
+            if last_cleanup.is_none_or(|t| t.elapsed() >= Duration::from_secs(24 * 3600)) {
+                last_cleanup = Some(Instant::now());
+                let raw: f64 = setting(&state, "retention_raw_days", "14").parse().unwrap_or(14.0);
+                let hist: f64 = setting(&state, "retention_days", "400").parse().unwrap_or(400.0);
+                let _ = state.store.lock().unwrap().apply_retention(raw, hist);
+            }
+        }
+    });
+}

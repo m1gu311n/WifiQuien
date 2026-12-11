@@ -16,6 +16,13 @@ use crate::paths::data_dir;
 use crate::scanner::Device;
 use crate::util::now_iso;
 
+mod connection;
+mod history;
+mod metrics;
+pub use connection::*;
+pub use history::*;
+pub use metrics::*;
+
 pub const SCHEMA_VERSION: i32 = 7;
 
 pub const SCHEMA: &str = r#"
@@ -710,7 +717,7 @@ mod tests {
     fn ip_change_is_logged() {
         let mut s = Store::in_memory().unwrap();
         let a = dev("192.168.1.2", "00:11:22:33:44:01", None);
-        s.record_scan(NET, &[a.clone()]).unwrap();
+        s.record_scan(NET, std::slice::from_ref(&a)).unwrap();
         let mut moved = a.clone();
         moved.ip = "192.168.1.9".into();
         s.record_scan(NET, &[moved]).unwrap();

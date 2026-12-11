@@ -3,14 +3,34 @@
 //! Escanea solo la red local a la que está conectado el equipo, sin permisos de
 //! administrador ni drivers de captura. Nada sale del ordenador.
 
+pub mod alerts;
+pub mod analytics;
+pub mod anomaly;
+pub mod audit;
 pub mod classify;
 pub mod db;
+pub mod dhcp;
+pub mod dns_check;
+pub mod dns_bench;
+pub mod host_security;
+pub mod intrusion;
+pub mod linequality;
+pub mod monitor;
 pub mod names;
 pub mod net;
 pub mod oui;
+pub mod performance;
 pub mod paths;
 pub mod ports;
+pub mod router_check;
 pub mod scanner;
+pub mod security;
+pub mod speedtest;
+pub mod traffic;
+pub mod upnp;
 pub mod util;
+pub mod wifi;
+pub mod wifi_optimizer;
+pub mod wifi_safety;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

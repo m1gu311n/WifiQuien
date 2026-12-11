@@ -37,16 +37,54 @@ export const NAV: NavSection[] = [
   {
     title: 'Rendimiento',
     items: [
-      { id: 'connection', icon: 'speed', label: 'Conexión' },
-      { id: 'wifi', icon: 'wifi', label: 'Wifi' },
+      {
+        id: 'connection',
+        icon: 'speed',
+        label: 'Conexión',
+        ready: true,
+        tabs: [
+          { id: 'speed', label: 'Velocidad y cortes' },
+          { id: 'perf', label: 'Rendimiento' },
+          { id: 'traffic', label: 'Tráfico' },
+          { id: 'reports', label: 'Informes' },
+        ],
+      },
+      {
+        id: 'wifi',
+        icon: 'wifi',
+        label: 'Wifi',
+        ready: true,
+        tabs: [
+          { id: 'quality', label: 'Calidad del wifi' },
+          { id: 'optimizer', label: 'Optimizador y cobertura' },
+        ],
+      },
     ],
   },
   {
     title: 'Seguridad',
     items: [
-      { id: 'alerts', icon: 'bell', label: 'Alertas' },
-      { id: 'audit', icon: 'shield', label: 'Auditoría' },
-      { id: 'threats', icon: 'radar', label: 'Intrusos y anomalías' },
+      { id: 'alerts', icon: 'bell', label: 'Alertas', ready: true },
+      {
+        id: 'audit',
+        icon: 'shield',
+        label: 'Auditoría',
+        ready: true,
+        tabs: [
+          { id: 'audit', label: 'Auditoría' },
+          { id: 'security', label: 'Seguridad' },
+        ],
+      },
+      {
+        id: 'threats',
+        icon: 'radar',
+        label: 'Intrusos y anomalías',
+        ready: true,
+        tabs: [
+          { id: 'intrusion', label: 'Detector de intrusos' },
+          { id: 'anomalies', label: 'Anomalías' },
+        ],
+      },
     ],
   },
   {

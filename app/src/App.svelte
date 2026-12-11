@@ -8,8 +8,20 @@
   import History from './pages/History.svelte'
   import Home from './pages/Home.svelte'
   import Pending from './pages/Pending.svelte'
+  import Performance from './pages/conn/Performance.svelte'
+  import Speed from './pages/conn/Speed.svelte'
+  import Traffic from './pages/conn/Traffic.svelte'
+  import Alerts from './pages/guard/Alerts.svelte'
+  import Anomalies from './pages/guard/Anomalies.svelte'
+  import Audit from './pages/guard/Audit.svelte'
+  import Intrusion from './pages/guard/Intrusion.svelte'
+  import Security from './pages/guard/Security.svelte'
+  import Optimizer from './pages/wifi/Optimizer.svelte'
+  import Quality from './pages/wifi/Quality.svelte'
+  import type { AuditBundle } from './lib/api'
 
   let version = $state('')
+  let audit = $state<AuditBundle | null>(null)
 
   onMount(async () => {
     version = await api.version()
@@ -45,6 +57,26 @@
         <Devices />
       {:else if app.page === 'devices' && tab === 'history'}
         <History />
+      {:else if app.page === 'connection' && tab === 'speed'}
+        <Speed />
+      {:else if app.page === 'connection' && tab === 'perf'}
+        <Performance />
+      {:else if app.page === 'connection' && tab === 'traffic'}
+        <Traffic />
+      {:else if app.page === 'wifi' && tab === 'quality'}
+        <Quality />
+      {:else if app.page === 'wifi' && tab === 'optimizer'}
+        <Optimizer />
+      {:else if app.page === 'alerts'}
+        <Alerts />
+      {:else if app.page === 'audit' && tab === 'audit'}
+        <div class="mx-auto max-w-5xl"><Audit bind:bundle={audit} /></div>
+      {:else if app.page === 'audit' && tab === 'security'}
+        <div class="mx-auto max-w-5xl"><Security bundle={audit} onrun={() => app.go('audit', 'audit')} /></div>
+      {:else if app.page === 'threats' && tab === 'intrusion'}
+        <Intrusion />
+      {:else if app.page === 'threats' && tab === 'anomalies'}
+        <Anomalies />
       {:else}
         <Pending label={item?.tabs?.find((t) => t.id === tab)?.label ?? item?.label ?? ''} />
       {/if}

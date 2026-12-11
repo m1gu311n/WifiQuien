@@ -3,36 +3,52 @@
 //! Cada función marcada con `#[tauri::command]` es algo que la interfaz puede pedir.
 //! Las que tardan (escanear, revisar puertos) se ejecutan fuera del hilo de la ventana.
 
+mod background;
+mod conn;
+mod guard;
+mod wifi;
+
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use wifiquien_core::alerts::Alert;
 use wifiquien_core::classify;
 use wifiquien_core::db::{Event, StoredDevice, Store};
+use wifiquien_core::monitor::ConnState;
 use wifiquien_core::net::{self, LocalNetwork};
 use wifiquien_core::ports::{self, PortInfo};
 use wifiquien_core::{oui, scanner};
 
-/// Estado compartido: la base de datos y la última red detectada.
-struct AppState {
+/// Estado compartido: la base de datos, la última red detectada y los últimos resultados.
+pub(crate) struct AppState {
     store: Mutex<Store>,
     local: Mutex<Option<LocalNetwork>>,
+    conn: Mutex<Option<ConnState>>,
+    traffic: Mutex<conn::TrafficState>,
+    audit: Mutex<Option<guard::AuditBundle>>,
 }
 
-type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, String>;
 
-fn err(e: impl std::fmt::Display) -> String {
+pub(crate) fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
 /// La red con la que trabajar: la última detectada o, si no hay, la que se detecte ahora.
-fn network(state: &AppState) -> CmdResult<String> {
+pub(crate) fn network(state: &AppState) -> CmdResult<String> {
     let mut local = state.local.lock().unwrap();
     if local.is_none() {
         *local = Some(net::detect()?);
     }
     Ok(local.as_ref().unwrap().network.to_string())
+}
+
+/// IP del router: la del último escaneo o, si aún no hay, la puerta de enlace del sistema.
+pub(crate) fn gateway_ip(state: &AppState, network: &str) -> Option<String> {
+    let known = state.store.lock().unwrap().devices(network).ok()?.into_iter().find(|d| d.is_gateway).and_then(|d| d.ip);
+    known.or_else(scanner::default_gateway)
 }
 
 #[derive(Serialize)]
@@ -70,10 +86,11 @@ impl From<StoredDevice> for DeviceView {
 }
 
 #[derive(Serialize)]
-struct ScanSummary {
+pub(crate) struct ScanSummary {
     network: String,
     devices: Vec<DeviceView>,
     new_count: usize,
+    alerts: Vec<Alert>,
 }
 
 #[derive(Clone, Serialize)]
@@ -90,24 +107,50 @@ fn network_info(state: State<AppState>) -> CmdResult<NetworkInfo> {
     Ok(info)
 }
 
+/// Escanea, guarda y genera las alertas. Lo usan el botón y la vigilancia automática.
+pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSummary> {
+    let state = app.state::<AppState>();
+    let local = net::detect()?;
+    let emitter = app.clone();
+    let progress = move |done: usize, total: usize| {
+        let _ = emitter.emit("scan-progress", Progress { done, total });
+    };
+    let found = scanner::scan(&local, if show_progress { Some(&progress) } else { None });
+    let network = local.network.to_string();
+    *state.local.lock().unwrap() = Some(local);
+    let started = wifiquien_core::util::now_iso();
+    let mut store = state.store.lock().unwrap();
+    let stored = store.record_scan(&network, &found).map_err(err)?;
+    let alerts = guard::after_scan(&store, &network, &stored, &started);
+    drop(store);
+    if !alerts.is_empty() {
+        let _ = app.emit("alerts-new", &alerts);
+        notify_alerts(app, &alerts);
+    }
+    let new_count = stored.iter().filter(|d| d.is_new).count();
+    Ok(ScanSummary { network, devices: stored.into_iter().map(DeviceView::from).collect(), new_count, alerts })
+}
+
+/// Notificación de Windows para las alertas cuya categoría lo tiene activado (Alertas → Qué avisar).
+pub(crate) fn notify_alerts(app: &AppHandle, alerts: &[Alert]) {
+    use tauri_plugin_notification::NotificationExt;
+    let state = app.state::<AppState>();
+    let store = state.store.lock().unwrap();
+    let center = wifiquien_core::alerts::AlertCenter::new(&store);
+    let wanted: Vec<&Alert> = alerts.iter().filter(|a| center.notifies(&a.category)).collect();
+    drop(store);
+    // varias a la vez se agrupan en una sola notificación
+    let (title, body) = match wanted.as_slice() {
+        [] => return,
+        [a] => (a.title.clone(), a.detail.clone().unwrap_or_default()),
+        many => (format!("{} alertas nuevas", many.len()), many.iter().map(|a| a.title.as_str()).collect::<Vec<_>>().join("\n")),
+    };
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
 #[tauri::command]
-async fn scan(app: tauri::AppHandle) -> CmdResult<ScanSummary> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let local = net::detect()?;
-        let emitter = app.clone();
-        let progress = move |done: usize, total: usize| {
-            let _ = emitter.emit("scan-progress", Progress { done, total });
-        };
-        let found = scanner::scan(&local, Some(&progress));
-        let network = local.network.to_string();
-        *state.local.lock().unwrap() = Some(local);
-        let stored = state.store.lock().unwrap().record_scan(&network, &found).map_err(err)?;
-        let new_count = stored.iter().filter(|d| d.is_new).count();
-        Ok(ScanSummary { network, devices: stored.into_iter().map(DeviceView::from).collect(), new_count })
-    })
-    .await
-    .map_err(err)?
+async fn scan(app: AppHandle) -> CmdResult<ScanSummary> {
+    tauri::async_runtime::spawn_blocking(move || do_scan(&app, true)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -192,12 +235,20 @@ fn app_version() -> &'static str {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             if let Ok(dir) = app.path().resource_dir() {
                 oui::set_bundled_file(dir.join("data").join("oui.csv"));
             }
             let store = Store::open(None).map_err(|e| format!("No puedo abrir la base de datos: {e}"))?;
-            app.manage(AppState { store: Mutex::new(store), local: Mutex::new(None) });
+            app.manage(AppState {
+                store: Mutex::new(store),
+                local: Mutex::new(None),
+                conn: Mutex::new(None),
+                traffic: Mutex::new(conn::TrafficState::default()),
+                audit: Mutex::new(None),
+            });
+            background::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -213,6 +264,43 @@ pub fn run() {
             get_setting,
             set_setting,
             app_version,
+            conn::check_connection,
+            conn::last_connection,
+            conn::latency_history,
+            conn::outages,
+            conn::speed_test,
+            conn::speeds,
+            conn::line_quality,
+            conn::bufferbloat_test,
+            conn::dns_benchmark,
+            conn::performance_report,
+            conn::performance_probe,
+            conn::traffic_now,
+            conn::traffic_history,
+            wifi::wifi_overview,
+            wifi::trust_bssid,
+            wifi::wifi_snapshot,
+            wifi::wifi_comparison,
+            wifi::survey,
+            wifi::survey_measure,
+            wifi::survey_clear,
+            wifi::check_password,
+            wifi::wifi_qr,
+            guard::alerts,
+            guard::alert_count,
+            guard::review_alert,
+            guard::review_all_alerts,
+            guard::alert_categories,
+            guard::set_alert_category,
+            guard::audit_run,
+            guard::last_audit,
+            guard::audit_history,
+            guard::set_risk_status,
+            guard::trust_gateway,
+            guard::anomalies,
+            guard::review_anomaly,
+            guard::guard_settings,
+            guard::set_guard_settings,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar WifiQuién");

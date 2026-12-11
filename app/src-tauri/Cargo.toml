@@ -19,3 +19,4 @@ wifiquien-core = { path = "../../crates/wifiquien-core" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13.0", features = [] }
+tauri-plugin-notification = "2"

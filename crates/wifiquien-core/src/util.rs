@@ -14,6 +14,32 @@ pub fn parse_iso(iso: &str) -> Option<NaiveDateTime> {
         .ok()
 }
 
+/// Fecha ISO de hace `hours` horas (para filtrar por periodo).
+pub fn iso_hours_ago(hours: f64) -> String {
+    let dt = Local::now().naive_local() - chrono::Duration::milliseconds((hours * 3_600_000.0) as i64);
+    dt.format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+/// Media aritmética (None si no hay valores).
+pub fn mean(vals: &[f64]) -> Option<f64> {
+    if vals.is_empty() { None } else { Some(vals.iter().sum::<f64>() / vals.len() as f64) }
+}
+
+pub fn median(vals: &[f64]) -> Option<f64> {
+    if vals.is_empty() {
+        return None;
+    }
+    let mut v = vals.to_vec();
+    v.sort_by(|a, b| a.total_cmp(b));
+    let n = v.len();
+    Some(if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 })
+}
+
+pub fn round_to(x: f64, decimals: i32) -> f64 {
+    let f = 10f64.powi(decimals);
+    (x * f).round() / f
+}
+
 /// «hace 5 minutos», «hace 2 días»… a partir de una fecha ISO.
 pub fn ago(iso: &str, now: Option<NaiveDateTime>) -> String {
     let Some(then) = parse_iso(iso) else { return "alguna vez".into() };
