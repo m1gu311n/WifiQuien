@@ -1,0 +1,18 @@
+[package]
+name = "wifiquien-core"
+description = "Núcleo de WifiQuién: escáner de red local, base de datos y lógica sin interfaz."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+csv = "1"
+socket2 = "0.6"
+dns-lookup = "3"
+rand = "0.9"

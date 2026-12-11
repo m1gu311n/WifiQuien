@@ -10,3 +10,8 @@ packaging/wifiquien.png
 captura*.png
 .venv/
 wifiquien/data/oui.csv
+# Rust y la interfaz en Svelte
+/target/
+app/node_modules/
+app/dist/
+app/src-tauri/gen/
