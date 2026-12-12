@@ -1,0 +1,2726 @@
+{
+ "modules": [
+  {
+   "code": "RL",
+   "name": "Redes Locales",
+   "level": "SMR"
+  },
+  {
+   "code": "SR",
+   "name": "Servicios en Red",
+   "level": "SMR"
+  },
+  {
+   "code": "SI",
+   "name": "Seguridad Informática",
+   "level": "SMR"
+  },
+  {
+   "code": "PAR",
+   "name": "Planificación y Administración de Redes",
+   "level": "ASIR"
+  },
+  {
+   "code": "SRI",
+   "name": "Servicios de Red e Internet",
+   "level": "ASIR"
+  },
+  {
+   "code": "SAD",
+   "name": "Seguridad y Alta Disponibilidad",
+   "level": "ASIR"
+  }
+ ],
+ "cards": [
+  {
+   "title": "Qué es una red: tipos y topologías",
+   "module": "RL",
+   "body": "<p>Una red une equipos para compartir recursos (Internet, archivos, impresoras). Según su tamaño:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Tipo</th><th align='left'>Alcance</th><th align='left'>Ejemplo</th></tr><tr><td>PAN</td><td>Unos metros</td><td>Móvil con auriculares Bluetooth</td></tr><tr><td>LAN</td><td>Una casa, un aula, una oficina</td><td>Tu wifi y los equipos por cable</td></tr><tr><td>MAN</td><td>Una ciudad</td><td>La red de un ayuntamiento entre sus edificios</td></tr><tr><td>WAN</td><td>Países enteros</td><td>Internet o la red de una empresa con sedes</td></tr></table><p><b>Topologías</b> (cómo se conectan): <b>estrella</b> (todos a un switch: la de casi todas las redes de hoy), <b>bus</b> (un cable compartido, antigua), <b>anillo</b>, <b>malla</b> (varios caminos, como el wifi mesh) y mixtas.</p><p>Por su forma de trabajar: <b>cliente-servidor</b> (un equipo da el servicio y los demás lo usan) o <b>entre iguales</b> (P2P, todos comparten).</p>",
+   "command": "net view",
+   "hint": "Lista los equipos que comparten algo en tu red local.",
+   "dynamic": false
+  },
+  {
+   "title": "Medios de transmisión: cobre, fibra y radio",
+   "module": "RL",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Medio</th><th align='left'>Velocidad típica</th><th align='left'>Distancia</th><th align='left'>Notas</th></tr><tr><td>Par trenzado UTP cat. 5e</td><td>1 Gbps</td><td>100 m</td><td>El más usado en casas y oficinas</td></tr><tr><td>Par trenzado cat. 6 / 6A</td><td>1 Gbps / 10 Gbps</td><td>100 m (10 Gbps hasta 55 m en cat. 6)</td><td>Más inmune a interferencias</td></tr><tr><td>FTP / STP (apantallado)</td><td>Igual que su categoría</td><td>100 m</td><td>Para sitios con ruido eléctrico</td></tr><tr><td>Fibra multimodo</td><td>1–100 Gbps</td><td>Cientos de metros</td><td>Dentro de edificios, entre armarios</td></tr><tr><td>Fibra monomodo</td><td>1–400 Gbps</td><td>Kilómetros</td><td>La de tu operadora (FTTH)</td></tr><tr><td>Wifi</td><td>Depende del estándar</td><td>Decenas de metros</td><td>Medio compartido: más usuarios, menos para cada uno</td></tr></table><p>El par trenzado tiene <b>8 hilos en 4 pares</b>; el trenzado cancela interferencias. UTP = sin pantalla, FTP = con una lámina común, STP = cada par apantallado. La fibra no sufre interferencias eléctricas porque transmite luz.</p>",
+   "command": "Get-NetAdapter | Format-Table Name, LinkSpeed",
+   "hint": "Mira a qué velocidad ha negociado tu tarjeta: si un cable de gigabit sale a 100 Mbps, revísalo.",
+   "dynamic": false
+  },
+  {
+   "title": "Cable de red: normas T568A y T568B",
+   "module": "RL",
+   "body": "<p>Un conector <b>RJ45</b> tiene 8 pines. El orden de colores lo marcan dos normas:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Pin</th><th align='left'>T568B</th><th align='left'>T568A</th></tr><tr><td>1</td><td>blanco-naranja</td><td>blanco-verde</td></tr><tr><td>2</td><td>naranja</td><td>verde</td></tr><tr><td>3</td><td>blanco-verde</td><td>blanco-naranja</td></tr><tr><td>4</td><td>azul</td><td>azul</td></tr><tr><td>5</td><td>blanco-azul</td><td>blanco-azul</td></tr><tr><td>6</td><td>verde</td><td>naranja</td></tr><tr><td>7</td><td>blanco-marrón</td><td>blanco-marrón</td></tr><tr><td>8</td><td>marrón</td><td>marrón</td></tr></table><p><b>Cable directo</b>: la misma norma en los dos extremos (lo normal, casi siempre B-B). <b>Cable cruzado</b>: A en un extremo y B en el otro; antes hacía falta para unir dos PC o dos switches, hoy casi todas las tarjetas tienen <b>Auto-MDIX</b> y se adaptan solas.</p><p>Para crimpar: pelar 2–3 cm, destrenzar lo justo, ordenar, cortar recto, meter hasta el fondo y apretar con la crimpadora. Comprueba siempre con un <b>tester</b>: Fast Ethernet (100 Mbps) usa los pines 1, 2, 3 y 6, pero gigabit necesita los 8.</p>",
+   "command": "Get-NetAdapter | Format-Table Name, Status, LinkSpeed",
+   "hint": "Si crimpas un cable y la tarjeta solo llega a 100 Mbps, falla algún hilo de los pares 1 o 4.",
+   "dynamic": false
+  },
+  {
+   "title": "Cableado estructurado",
+   "module": "RL",
+   "body": "<p>En una oficina el cable no va «de cualquier manera»: sigue un sistema ordenado (normas ISO/IEC 11801 y TIA-568) para que se pueda ampliar y reparar.</p><ul><li><b>Armario o rack</b> (19 pulgadas, medido en U): switches, router, <b>panel de parcheo</b> y regletas.</li><li><b>Cableado horizontal</b>: del panel de parcheo a cada <b>roseta</b> de pared (máximo 90 m + 10 m de latiguillos).</li><li><b>Cableado vertical o troncal</b> (backbone): entre armarios de distintas plantas, a menudo con fibra.</li><li><b>Latiguillos</b>: cables cortos del panel al switch y de la roseta al equipo.</li><li><b>Etiquetado</b>: cada roseta y cada puerto del panel con el mismo código (por ejemplo 1-A-07).</li></ul><p>Ventaja: si un equipo cambia de sitio, solo se cambia un latiguillo en el armario.</p>",
+   "command": "WifiQuién → Aprender → Fichas → Puertos",
+   "hint": "Busca en tu centro el rack y fíjate en el panel de parcheo y las etiquetas.",
+   "dynamic": false
+  },
+  {
+   "title": "Dispositivos de red",
+   "module": "RL",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Aparato</th><th align='left'>Qué hace</th><th align='left'>Capa</th></tr><tr><td>Tarjeta de red (NIC)</td><td>Conecta el equipo a la red; tiene la MAC</td><td>1-2</td></tr><tr><td>Hub (concentrador)</td><td>Repite lo que recibe por todos los puertos (obsoleto)</td><td>1</td></tr><tr><td>Switch (conmutador)</td><td>Envía cada trama solo al puerto del destino, según la MAC</td><td>2</td></tr><tr><td>Router (encaminador)</td><td>Une redes distintas y saca el tráfico a Internet</td><td>3</td></tr><tr><td>Punto de acceso (AP)</td><td>Da wifi y lo une a la red por cable</td><td>2</td></tr><tr><td>Repetidor / mesh</td><td>Amplía la cobertura wifi</td><td>1-2</td></tr><tr><td>ONT / módem</td><td>Convierte la señal de la operadora (fibra, cobre, cable)</td><td>1</td></tr></table><p>El «router» de casa es en realidad varios aparatos en uno: router, switch de 4 puertos, punto de acceso wifi, servidor DHCP y, a veces, ONT.⟦gwv⟧</p>",
+   "command": "arp -a",
+   "hint": "La MAC de tu router te dice su fabricante (busca su OUI en WifiQuién).",
+   "dynamic": true
+  },
+  {
+   "title": "Binario, decimal y hexadecimal",
+   "module": "RL",
+   "body": "<p>Los equipos trabajan en <b>binario</b> (0 y 1). Una IPv4 son 4 bytes de 8 bits; cada bit vale, de izquierda a derecha, <b>128, 64, 32, 16, 8, 4, 2, 1</b>.</p><p>Tu IP <code>⟦ip⟧</code> en binario: <code>⟦ip_bits⟧</code>.</p><p>Ejemplo: ⟦o0_sum⟧.</p><p>El <b>hexadecimal</b> usa 16 cifras (0–9 y A–F) y cada una equivale a 4 bits. Las MAC y las IPv6 se escriben en hexadecimal. Tu MAC <code>⟦mac⟧</code>: el primer byte <code>⟦mac0⟧</code> vale ⟦mac0_dec⟧ en decimal y <code>⟦mac0_bin⟧</code> en binario.</p><p>Truco: la calculadora de Windows en modo <b>Programador</b> convierte entre bases.</p>",
+   "command": "calc",
+   "hint": "Abre la calculadora, ponla en modo Programador y comprueba la conversión de tu IP.",
+   "dynamic": true
+  },
+  {
+   "title": "Direcciones IPv4: clases, privadas y máscara",
+   "module": "RL",
+   "body": "<p>Antes de CIDR, las IPv4 se repartían por <b>clases</b> según el primer número:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Clase</th><th align='left'>Primer octeto</th><th align='left'>Máscara por defecto</th><th align='left'>Redes privadas</th></tr><tr><td>A</td><td>1–126</td><td>255.0.0.0 (/8)</td><td>10.0.0.0 – 10.255.255.255</td></tr><tr><td>B</td><td>128–191</td><td>255.255.0.0 (/16)</td><td>172.16.0.0 – 172.31.255.255</td></tr><tr><td>C</td><td>192–223</td><td>255.255.255.0 (/24)</td><td>192.168.0.0 – 192.168.255.255</td></tr><tr><td>D</td><td>224–239</td><td>—</td><td>Multicast</td></tr><tr><td>E</td><td>240–255</td><td>—</td><td>Experimental</td></tr></table><p>Tu IP <code>⟦ip⟧</code> es de clase <b>⟦klass⟧</b>. Direcciones especiales: <b>127.0.0.1</b> (el propio equipo, loopback), <b>169.254.x.x</b> (APIPA: el equipo no ha encontrado DHCP), la primera de cada red (dirección de red) y la última (broadcast).</p><p>Dos equipos se ven directamente si están en la <b>misma red</b>: con /24, si sus tres primeros números coinciden.</p>",
+   "command": "ipconfig",
+   "hint": "Comprueba tu IP, tu máscara y deduce tu clase.",
+   "dynamic": true
+  },
+  {
+   "title": "Configurar la red en Windows y Linux",
+   "module": "RL",
+   "body": "<p><b>Windows</b>: Configuración → Red e Internet, o el clásico panel <b>ncpa.cpl</b> → Propiedades → Protocolo de Internet versión 4. Ahí se elige «Obtener una dirección IP automáticamente» (DHCP) o se escriben IP, máscara, puerta de enlace y DNS.</p><p>Con PowerShell: <code>New-NetIPAddress -InterfaceAlias Ethernet -IPAddress 192.168.1.50 -PrefixLength 24 -DefaultGateway 192.168.1.1</code> y <code>Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses 1.1.1.1</code>.</p><p><b>Linux</b>: con NetworkManager, <code>nmcli con mod \"Conexión cableada 1\" ipv4.method manual ipv4.addresses 192.168.1.50/24 ipv4.gateway 192.168.1.1</code>; en Ubuntu Server, el archivo YAML de <b>/etc/netplan/</b> y luego <b>netplan apply</b>.</p><p>Nombre del equipo y <b>grupo de trabajo</b> (red entre iguales) o <b>dominio</b> (gestión central con un servidor, como Active Directory).</p>",
+   "command": "ncpa.cpl",
+   "hint": "Abre la configuración de tus adaptadores de red.",
+   "dynamic": false
+  },
+  {
+   "title": "Montar una red wifi",
+   "module": "RL",
+   "body": "<p>Tu wifi va por ⟦band⟧. Para montar una red inalámbrica bien:</p><ul><li><b>SSID</b> claro, sin datos personales. Ocultarlo no da seguridad.</li><li>Seguridad <b>WPA2-AES</b> o <b>WPA3</b>, nunca WEP ni red abierta; contraseña larga.</li><li>El punto de acceso <b>alto y en el centro</b>, lejos de microondas, espejos, peceras y paredes gruesas.</li><li>En 2,4 GHz, canal <b>1, 6 u 11</b>; en 5 GHz hay más canales libres.</li><li>Para cubrir más: mejor <b>puntos de acceso por cable</b> o <b>mesh</b> que repetidores baratos, que dividen la velocidad.</li><li>Red de <b>invitados</b> aparte para visitas y aparatos domóticos.</li></ul>",
+   "command": "netsh wlan show interfaces",
+   "hint": "Mira la señal, el canal y el tipo de seguridad de tu wifi.",
+   "dynamic": true
+  },
+  {
+   "title": "Diagnosticar fallos de red paso a paso",
+   "module": "RL",
+   "body": "<p>Ve de abajo arriba, como en el modelo de capas:</p><ol><li><b>Físico</b>: ¿está el cable puesto? ¿luz en el puerto? ¿wifi activado?</li><li><b>Tarjeta</b>: <code>ping 127.0.0.1</code>. Si falla, problema del propio equipo (controlador, pila TCP/IP).</li><li><b>Configuración</b>: <code>ipconfig</code>. ¿IP 169.254.x.x? No hay DHCP. ¿Tiene puerta de enlace?</li><li><b>Red local</b>: <code>ping ⟦gw⟧</code> (tu router).</li><li><b>Internet</b>: <code>ping 8.8.8.8</code>. Si responde, hay salida.</li><li><b>Nombres</b>: <code>nslookup www.wikipedia.org</code>. Si falla pero el ping a 8.8.8.8 funciona, es el DNS.</li></ol><p>WifiQuién hace estos pasos en <b>Sistema → Diagnóstico</b> y te dice dónde se corta.</p>",
+   "command": "ping ⟦gw⟧",
+   "hint": "Empieza siempre por lo más sencillo.",
+   "dynamic": true
+  },
+  {
+   "title": "Servicios de red y puertos",
+   "module": "SR",
+   "body": "<p>Un <b>servicio</b> es un programa que espera peticiones en un <b>puerto</b>. Los más habituales:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Servicio</th><th align='left'>Puerto</th><th align='left'>Para qué</th></tr><tr><td>HTTP / HTTPS</td><td>80 / 443</td><td>Páginas web</td></tr><tr><td>DNS</td><td>53</td><td>Traducir nombres a IP</td></tr><tr><td>DHCP</td><td>67 / 68</td><td>Repartir IP</td></tr><tr><td>FTP</td><td>21</td><td>Transferir archivos (sin cifrar)</td></tr><tr><td>SSH</td><td>22</td><td>Terminal remota cifrada</td></tr><tr><td>Telnet</td><td>23</td><td>Terminal remota sin cifrar (obsoleto)</td></tr><tr><td>SMTP</td><td>25 / 587</td><td>Enviar correo</td></tr><tr><td>POP3 / IMAP</td><td>110 / 143</td><td>Recibir correo</td></tr><tr><td>SMB</td><td>445</td><td>Carpetas e impresoras compartidas de Windows</td></tr><tr><td>RDP</td><td>3389</td><td>Escritorio remoto</td></tr></table><p>El <b>cliente</b> (tu navegador) usa un puerto alto y aleatorio; el <b>servidor</b>, el puerto conocido. WifiQuién revisa qué puertos tiene abiertos cada aparato.</p>",
+   "command": "netstat -an | findstr LISTENING",
+   "hint": "Lista los puertos en los que escucha tu equipo.",
+   "dynamic": false
+  },
+  {
+   "title": "DHCP en el router de casa u oficina",
+   "module": "SR",
+   "body": "<p>El servidor DHCP (en casa, el router <code>⟦gw⟧</code>) da a cada equipo: IP, máscara, puerta de enlace y DNS. En su configuración verás:</p><ul><li><b>Rango</b> o ámbito: por ejemplo de .100 a .199. Deja fuera las IP fijas (impresora, NAS, servidor).</li><li><b>Tiempo de concesión</b>: cuánto dura el préstamo (horas o días).</li><li><b>Reservas</b>: la misma IP siempre para una MAC; mejor que poner IP fija en el propio aparato.</li><li><b>Lista de clientes</b>: quién tiene cada IP ahora.</li></ul><p>En un servidor Windows se instala el rol «Servidor DHCP»; en Linux, por ejemplo, <b>isc-dhcp-server</b> o <b>dnsmasq</b>.</p>",
+   "command": "ipconfig /all",
+   "hint": "Busca «Servidor DHCP» y «Concesión expira».",
+   "dynamic": true
+  },
+  {
+   "title": "DNS para el día a día",
+   "module": "SR",
+   "body": "<p>El DNS traduce nombres a IP. Antes de preguntar a un servidor, el equipo mira su <b>archivo hosts</b> (<code>C:\\Windows\\System32\\drivers\\etc\\hosts</code>) y su <b>caché</b>.</p><ul><li>Cambiar de DNS (por ejemplo a 1.1.1.1 o 9.9.9.9) se hace en la configuración IP del equipo o, para toda la casa, en el DHCP del router.</li><li>Si una web ha cambiado de servidor y no carga, vacía la caché con <code>ipconfig /flushdns</code>.</li><li>El archivo hosts sirve para pruebas (apuntar un nombre a una IP de la red local) y también lo usa el malware para desviarte: revísalo si algo raro pasa.</li></ul>",
+   "command": "nslookup www.wikipedia.org",
+   "hint": "Mira qué servidor DNS te responde y qué IP da.",
+   "dynamic": false
+  },
+  {
+   "title": "Compartir carpetas e impresoras",
+   "module": "SR",
+   "body": "<p>En Windows se comparte con <b>SMB</b> (puerto 445). Pasos: carpeta → Propiedades → Compartir → Uso compartido avanzado. Desde otro equipo: <code>\\\\NOMBRE-PC\\carpeta</code> o «Conectar unidad de red».</p><ul><li>Hay dos permisos: los de <b>compartición</b> (por la red) y los de <b>NTFS</b> (en el disco). Vale el más restrictivo de los dos.</li><li>La red tiene que estar como <b>privada</b>: en una red pública Windows oculta el equipo.</li><li>Nunca compartas con «Todos – Control total».</li><li>En Linux, <b>Samba</b> hace lo mismo y se entiende con Windows.</li></ul><p>Impresoras: compartirlas desde el PC al que están conectadas o, mejor, darles IP propia (reserva DHCP) y añadirlas por red en cada equipo.</p>",
+   "command": "net share",
+   "hint": "Lista lo que comparte tu equipo.",
+   "dynamic": false
+  },
+  {
+   "title": "Servidor web y FTP básicos",
+   "module": "SR",
+   "body": "<p>Un <b>servidor web</b> entrega páginas por HTTP/HTTPS. Los más usados: <b>Apache</b> y <b>Nginx</b> (Linux) e <b>IIS</b> (Windows). La web está en la carpeta raíz (por ejemplo <b>/var/www/html</b> o <b>C:\\inetpub\\wwwroot</b>).</p><p>Para probarlo en tu equipo: <code>http://localhost</code>. Desde otros equipos, con la IP del servidor.</p><p>Un <b>servidor FTP</b> (vsftpd, FileZilla Server) permite subir y bajar archivos. FTP no cifra nada: es mejor <b>SFTP</b> (sobre SSH) o FTPS. Cliente gráfico típico: FileZilla.</p>",
+   "command": "curl -I http://localhost",
+   "hint": "Si tienes un servidor web en marcha, responderá con su cabecera.",
+   "dynamic": false
+  },
+  {
+   "title": "Acceso remoto",
+   "module": "SR",
+   "body": "<ul><li><b>Escritorio remoto de Windows</b> (RDP, 3389): se activa en Configuración → Sistema → Escritorio remoto. Solo en ediciones Pro.</li><li><b>SSH</b> (22): terminal remota cifrada, lo normal en Linux y disponible en Windows 10/11.</li><li><b>VNC</b>: ver y controlar el escritorio, multiplataforma.</li><li>Programas de asistencia (de terceros) que funcionan con un código: cómodos, pero solo con gente de confianza. Muchos timos telefónicos piden instalarlos.</li></ul><p>Regla de oro: no abrir RDP ni VNC directamente a Internet; usar una VPN.</p>",
+   "command": "mstsc",
+   "hint": "Abre el cliente de escritorio remoto.",
+   "dynamic": false
+  },
+  {
+   "title": "Configurar el correo en un cliente",
+   "module": "SR",
+   "body": "<p>Para usar Thunderbird, Outlook o el correo del móvil hacen falta los servidores de entrada y salida:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Dato</th><th align='left'>Valor habitual</th></tr><tr><td>Entrada IMAP</td><td>imap.dominio.com, puerto 993, SSL/TLS</td></tr><tr><td>Entrada POP3</td><td>pop.dominio.com, puerto 995, SSL/TLS</td></tr><tr><td>Salida SMTP</td><td>smtp.dominio.com, puerto 587 STARTTLS (o 465 SSL/TLS)</td></tr><tr><td>Usuario</td><td>La dirección de correo completa</td></tr></table><p><b>IMAP</b> deja el correo en el servidor y sincroniza todos tus dispositivos; <b>POP3</b> lo descarga a un solo equipo. Hoy se recomienda IMAP. Muchas cuentas exigen una «contraseña de aplicación» si tienen la verificación en dos pasos activada.</p>",
+   "command": "Test-NetConnection imap.gmail.com -Port 993",
+   "hint": "Comprueba que llegas al puerto del servidor de correo.",
+   "dynamic": false
+  },
+  {
+   "title": "Conceptos de seguridad informática",
+   "module": "SI",
+   "body": "<p>La seguridad protege tres cosas (<b>CID</b>, o <b>CIA</b> en inglés):</p><ul><li><b>Confidencialidad</b>: solo accede quien debe.</li><li><b>Integridad</b>: nadie cambia los datos sin permiso.</li><li><b>Disponibilidad</b>: los datos y servicios están cuando hacen falta.</li></ul><p>Vocabulario: <b>activo</b> (lo que vale algo), <b>amenaza</b> (lo que puede pasar), <b>vulnerabilidad</b> (el punto débil), <b>riesgo</b> (probabilidad × impacto) y <b>salvaguarda</b> (la medida).</p><p>Tipos de medidas: <b>física</b> (puertas, SAI) o <b>lógica</b> (contraseñas, cortafuegos); <b>activa</b> (evita el daño) o <b>pasiva</b> (reduce el daño cuando ya ha ocurrido, como las copias).</p>",
+   "command": "WifiQuién → Seguridad → Auditoría",
+   "hint": "La auditoría de WifiQuién es un ejemplo de análisis de vulnerabilidades.",
+   "dynamic": false
+  },
+  {
+   "title": "Contraseñas y autenticación",
+   "module": "SI",
+   "body": "<ul><li>Longitud antes que complicación: una <b>frase de 4–5 palabras</b> es mejor que «P@ss1».</li><li>Una contraseña distinta para cada servicio, guardadas en un <b>gestor de contraseñas</b>.</li><li><b>Verificación en dos pasos</b> (2FA): algo que sabes + algo que tienes (app, llave física).</li><li>Cambia las contraseñas <b>por defecto</b> de routers, cámaras e impresoras.</li></ul><p>En Windows, las políticas de contraseñas (longitud mínima, bloqueo tras intentos fallidos) están en <code>secpol.msc</code> o, en una empresa, en las directivas de grupo del dominio.</p>",
+   "command": "net accounts",
+   "hint": "Muestra la política de contraseñas de tu equipo.",
+   "dynamic": false
+  },
+  {
+   "title": "Malware, phishing e ingeniería social",
+   "module": "SI",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Tipo</th><th align='left'>Qué hace</th></tr><tr><td>Virus</td><td>Se pega a archivos y se activa al abrirlos</td></tr><tr><td>Gusano</td><td>Se propaga solo por la red</td></tr><tr><td>Troyano</td><td>Parece un programa útil y abre una puerta trasera</td></tr><tr><td>Ransomware</td><td>Cifra tus archivos y pide un rescate</td></tr><tr><td>Spyware</td><td>Espía lo que haces</td></tr><tr><td>Adware</td><td>Llena el equipo de publicidad</td></tr></table><p>El <b>phishing</b> es un correo, SMS o llamada que se hace pasar por tu banco o una empresa para que des tus datos. Señales: prisa, amenazas, enlaces a dominios raros, faltas de ortografía, adjuntos inesperados.</p><p>Defensa: antivirus actualizado, sistema al día, no abrir adjuntos ni enlaces dudosos, cuentas sin permisos de administrador y copias de seguridad. Si dudas, llama tú al número oficial. En España, el teléfono gratuito de ayuda en ciberseguridad del INCIBE es el <b>017</b>.</p>",
+   "command": "Get-MpComputerStatus | Select AntivirusEnabled, AntivirusSignatureLastUpdated",
+   "hint": "Comprueba que tu antivirus está activo y al día.",
+   "dynamic": false
+  },
+  {
+   "title": "Copias de seguridad",
+   "module": "SI",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Tipo</th><th align='left'>Qué copia</th><th align='left'>Para restaurar</th></tr><tr><td>Completa</td><td>Todo</td><td>Solo la última completa</td></tr><tr><td>Incremental</td><td>Lo cambiado desde la última copia (de cualquier tipo)</td><td>La completa + todas las incrementales</td></tr><tr><td>Diferencial</td><td>Lo cambiado desde la última completa</td><td>La completa + la última diferencial</td></tr></table><p>Regla <b>3-2-1</b>: 3 copias, en 2 soportes distintos, 1 fuera de casa o de la empresa (o en la nube). Una copia que no se ha probado a restaurar no es una copia fiable.</p><p>Herramientas: Historial de archivos e Imagen del sistema en Windows, <b>rsync</b> o Déjà Dup en Linux. Contra el ransomware, guarda una copia <b>desconectada</b>.</p>",
+   "command": "control /name Microsoft.FileHistory",
+   "hint": "Abre la herramienta de copias de tu sistema.",
+   "dynamic": false
+  },
+  {
+   "title": "Cortafuegos personal y actualizaciones",
+   "module": "SI",
+   "body": "<p>El <b>cortafuegos</b> decide qué conexiones entran y salen del equipo. Windows trae el Firewall de Windows Defender con tres perfiles: <b>dominio</b>, <b>privado</b> (casa, trabajo) y <b>público</b> (cafetería, aeropuerto: el más restrictivo). En Ubuntu: <b>ufw</b> (<code>sudo ufw enable</code>, <code>sudo ufw allow 22/tcp</code>).</p><p>Las <b>actualizaciones</b> cierran vulnerabilidades conocidas: Windows Update, <code>sudo apt update && sudo apt upgrade</code> y el firmware del router. Un equipo sin actualizar es la puerta más fácil.</p><p>WifiQuién revisa el cortafuegos y los programas que escuchan en <b>Seguridad de este equipo</b>.</p>",
+   "command": "netsh advfirewall show allprofiles state",
+   "hint": "Comprueba que el cortafuegos está activo en todos los perfiles.",
+   "dynamic": false
+  },
+  {
+   "title": "Seguridad física: SAI, discos y acceso",
+   "module": "SI",
+   "body": "<ul><li><b>SAI</b> (UPS): batería que mantiene el equipo encendido en un corte de luz y filtra picos. Tipos: <b>off-line</b> (básico), <b>interactivo</b> (corrige variaciones, el más común en oficinas) y <b>on-line</b> (doble conversión, para servidores).</li><li><b>RAID 1</b> (espejo): dos discos con los mismos datos; si uno se rompe, sigue funcionando. No sustituye a las copias.</li><li>Control de acceso a la sala de servidores, bloqueo de pantalla (Windows + L) y cifrado del disco (BitLocker, LUKS) en portátiles.</li><li>Temperatura y polvo: los equipos de red también necesitan ventilación.</li></ul>",
+   "command": "manage-bde -status",
+   "hint": "Comprueba si tus discos están cifrados.",
+   "dynamic": false
+  },
+  {
+   "title": "Legislación: datos personales y delitos informáticos",
+   "module": "SI",
+   "body": "<ul><li><b>RGPD</b> (Reglamento europeo) y <b>LOPDGDD</b> (ley española): los datos personales se tratan con permiso o base legal, solo los necesarios, protegidos y con derecho a acceder, rectificar y suprimir. La autoridad es la <b>AEPD</b>.</li><li><b>LSSI</b>: comercio electrónico, cookies y correo comercial.</li><li><b>Código Penal</b>: entrar sin permiso en un sistema o interceptar comunicaciones ajenas es delito (artículos 197 bis y siguientes), también «solo por probar».</li><li><b>Propiedad intelectual</b>: el software tiene licencia; instalar copias piratas en una empresa es ilegal.</li></ul><p>Por eso WifiQuién solo mira la red en la que estás y nunca ataca nada.</p>",
+   "command": "WifiQuién → Sistema → Privacidad",
+   "hint": "Mira qué datos guarda WifiQuién y dónde.",
+   "dynamic": false
+  },
+  {
+   "title": "Modelos OSI y TCP/IP: encapsulación",
+   "module": "PAR",
+   "body": "<p>El modelo <b>OSI</b> tiene 7 capas y el modelo <b>TCP/IP</b>, 4. Cada capa añade su cabecera a los datos de la de arriba (<b>encapsulación</b>) y el receptor las quita en orden inverso.</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>OSI</th><th align='left'>TCP/IP</th><th align='left'>PDU</th><th align='left'>Ejemplos</th><th align='left'>Dónde lo ves en WifiQuién</th></tr><tr><td>7 Aplicación · 6 Presentación · 5 Sesión</td><td>Aplicación</td><td>Datos</td><td>HTTP, DNS, DHCP, SSH</td><td>Comprobar DNS, revisión del router</td></tr><tr><td>4 Transporte</td><td>Transporte</td><td>Segmento (TCP) / datagrama (UDP)</td><td>TCP, UDP</td><td>Puertos abiertos</td></tr><tr><td>3 Red</td><td>Internet</td><td>Paquete</td><td>IPv4, IPv6, ICMP</td><td>Escaneo por ping, IPv6</td></tr><tr><td>2 Enlace</td><td>Acceso a la red</td><td>Trama</td><td>Ethernet, 802.11, ARP</td><td>Tabla ARP, MAC, fabricante</td></tr><tr><td>1 Física</td><td>Acceso a la red</td><td>Bits</td><td>Cable, radio</td><td>Señal wifi en dBm</td></tr></table><p>Truco para el examen: el <b>switch</b> trabaja en capa 2 (mira MAC), el <b>router</b> en capa 3 (mira IP) y un <b>cortafuegos con estado</b> llega hasta la 4 (puertos y conexiones) o más.</p>",
+   "command": "tracert -d 8.8.8.8",
+   "hint": "Cada línea es un router (capa 3) entre tú e Internet.",
+   "dynamic": false
+  },
+  {
+   "title": "Subnetting con tu propia red",
+   "module": "PAR",
+   "body": "⟦subnet_card⟧",
+   "command": "ipconfig",
+   "hint": "Comprueba tu IP y tu máscara y repite el cálculo a mano.",
+   "dynamic": true
+  },
+  {
+   "title": "VLSM y sumarización de rutas",
+   "module": "PAR",
+   "body": "<p>Con <b>VLSM</b> (máscara de longitud variable) cada subred tiene el tamaño que necesita en vez de partir la red en trozos iguales. Método: ordenar de mayor a menor número de equipos, asignar a cada una el prefijo mínimo y colocarlas seguidas, cada una alineada a su tamaño.</p><p>Ejemplo con 192.168.10.0/24: Administración 60 equipos → /26 (192.168.10.0), Ventas 28 → /27 (192.168.10.64), Dirección 12 → /28 (192.168.10.96) y un enlace entre routers de 2 → /30 (192.168.10.112). Sobran 192.168.10.116 en adelante para crecer.</p><p>La <b>sumarización</b> (o superredes) es lo contrario: anunciar varias redes contiguas con una sola ruta. 192.168.0.0/24, .1.0/24, .2.0/24 y .3.0/24 comparten los 22 primeros bits → <code>192.168.0.0/22</code>. Las tablas de rutas son más pequeñas y los cambios de una subred no se propagan.</p>",
+   "command": "WifiQuién → Aprender → ASIR → Subnetting (planificador VLSM)",
+   "hint": "Mete tus departamentos y comprueba tu reparto con el planificador.",
+   "dynamic": false
+  },
+  {
+   "title": "Ethernet y switching",
+   "module": "PAR",
+   "body": "<p>Un <b>switch</b> aprende en qué puerto está cada MAC mirando el origen de las tramas y lo guarda en su <b>tabla CAM</b>. Si conoce el destino, envía la trama solo por ese puerto; si no, la <b>inunda</b> por todos (igual que un broadcast).</p><ul><li>Cada puerto de switch es un <b>dominio de colisión</b> propio; con full dúplex ya no hay colisiones.</li><li>Todo lo que está en la misma VLAN es un <b>dominio de broadcast</b>; solo un router (o un switch de capa 3) lo corta.</li><li>Trama Ethernet II: MAC destino, MAC origen, EtherType (0x0800 IPv4, 0x86DD IPv6, 0x0806 ARP, 0x8100 etiqueta 802.1Q), datos (46–1500 bytes: la <b>MTU</b>) y FCS (CRC).</li><li>Cableado: categoría 5e para 1 Gbps y 6A para 10 Gbps hasta 100 m; norma T568B la más usada en España.</li></ul>",
+   "command": "netsh interface ipv4 show subinterfaces",
+   "hint": "Mira la MTU de tu interfaz: lo normal en Ethernet es 1500.",
+   "dynamic": false
+  },
+  {
+   "title": "VLAN, enlaces troncales y enrutamiento entre VLAN",
+   "module": "PAR",
+   "body": "<p>Una VLAN es un dominio de broadcast separado dentro del mismo switch. Tipos de puerto:</p><ul><li><b>Acceso</b>: pertenece a una sola VLAN; el equipo conectado no sabe nada de etiquetas.</li><li><b>Troncal (trunk)</b>: lleva varias VLAN con la etiqueta <b>802.1Q</b> de 4 bytes (VLAN ID de 12 bits: de 1 a 4094). La <b>VLAN nativa</b> va sin etiquetar; conviene cambiarla de la 1 y no usarla para equipos.</li></ul><p>Para que dos VLAN se hablen hace falta capa 3: un router con subinterfaces (<b>router-on-a-stick</b>), un <b>switch de capa 3</b> con interfaces SVI o un cortafuegos que además filtre qué puede pasar de una a otra.</p><p>Diseño típico: VLAN 10 administración, 20 usuarios, 30 servidores, 40 VoIP, 99 gestión de switches y una para invitados sin acceso a las demás.</p>",
+   "command": "show vlan brief   (Cisco IOS)",
+   "hint": "En un switch gestionable: lista las VLAN y qué puertos tiene cada una.",
+   "dynamic": false
+  },
+  {
+   "title": "STP: evitar bucles en la red",
+   "module": "PAR",
+   "body": "<p>Si conectas dos switches por dos cables tienes redundancia… y un <b>bucle</b>: los broadcasts dan vueltas sin fin (tormenta de broadcast) y la red se cae en segundos, porque Ethernet no tiene TTL.</p><p><b>STP</b> (802.1D) lo evita bloqueando los enlaces sobrantes:</p><ol><li>Se elige el <b>puente raíz</b>: el de menor Bridge ID (prioridad, 32768 por defecto, + MAC).</li><li>Cada switch elige su <b>puerto raíz</b>: el de menor coste hacia la raíz.</li><li>En cada segmento hay un <b>puerto designado</b>; los demás se <b>bloquean</b>.</li></ol><p>Los switches se intercambian <b>BPDU</b>. El STP clásico tarda 30–50 s en converger; <b>RSTP</b> (802.1w) lo hace en pocos segundos. Buenas prácticas: fijar a mano qué switch es la raíz, activar <i>PortFast</i> y <i>BPDU Guard</i> en los puertos de equipos.</p>",
+   "command": "show spanning-tree   (Cisco IOS)",
+   "hint": "Muestra la raíz, los costes y qué puertos están bloqueados.",
+   "dynamic": false
+  },
+  {
+   "title": "Enrutamiento: tabla de rutas y protocolos",
+   "module": "PAR",
+   "body": "<p>Tu equipo tiene una ruta para su red (<code>⟦net⟧</code>, entrega directa) y una <b>ruta por defecto</b> (0.0.0.0/0) hacia <code>⟦gw⟧</code>. Para cada paquete, el router elige la ruta con el <b>prefijo más largo</b> que coincide con el destino.</p><p>Si hay varias rutas al mismo destino aprendidas de distintas formas, gana la de menor <b>distancia administrativa</b> (valores de Cisco):</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Origen</th><th align='left'>Distancia</th><th align='left'>Notas</th></tr><tr><td>Conectada</td><td>0</td><td>Red de una interfaz propia</td></tr><tr><td>Estática</td><td>1</td><td>Escrita a mano</td></tr><tr><td>EIGRP</td><td>90</td><td>Propietario de Cisco</td></tr><tr><td>OSPF</td><td>110</td><td>Estado de enlace, métrica = coste</td></tr><tr><td>RIP v2</td><td>120</td><td>Vector distancia, métrica = saltos (máx. 15)</td></tr></table><p>Entre rutas del mismo protocolo decide la <b>métrica</b>. Estático: simple y predecible, pero no se adapta. Dinámico: se adapta a caídas, a cambio de más configuración y tráfico de control. Entre operadoras se usa <b>BGP</b>.</p>",
+   "command": "route print -4",
+   "hint": "Busca la ruta 0.0.0.0 y la de tu red local.",
+   "dynamic": true
+  },
+  {
+   "title": "TCP y UDP: la capa de transporte",
+   "module": "PAR",
+   "body": "<p><b>TCP</b> es fiable y orientado a conexión: numera los bytes, confirma lo recibido (ACK), reenvía lo perdido y regula la velocidad (ventana). Se abre con el <b>saludo en tres pasos</b>:</p><p>cliente → <b>SYN</b> · servidor → <b>SYN+ACK</b> · cliente → <b>ACK</b>. Se cierra con FIN/ACK (o se corta con RST).</p><p><b>UDP</b> no confirma nada: menos retardo y menos cabecera (8 bytes frente a 20). Se usa en DNS, DHCP, NTP, SNMP, VoIP, juegos y vídeo en directo. QUIC (HTTP/3) va sobre UDP.</p><p>Una conexión se identifica por 5 datos: protocolo, IP y puerto de origen, IP y puerto de destino. Puertos: 0–1023 bien conocidos, 1024–49151 registrados, 49152–65535 dinámicos (los que usa el cliente).</p>",
+   "command": "netstat -ano | findstr ESTABLISHED",
+   "hint": "Tus conexiones abiertas ahora: IP:puerto local y remoto.",
+   "dynamic": false
+  },
+  {
+   "title": "IPv6 para administradores",
+   "module": "PAR",
+   "body": "<p>Tipos de dirección: <b>global unicast</b> (2000::/3, pública), <b>única local</b> (fc00::/7, la «privada» de IPv6), <b>enlace local</b> (fe80::/10, siempre presente) y <b>multicast</b> (ff00::/8). En IPv6 no hay broadcast: se usa multicast (ff02::1 = todos los nodos del enlace).</p><p>Lo normal es una red /64 por segmento; a un cliente o a una sede se le da un /48 o un /56. Formas de configurar: estática, <b>SLAAC</b> (el router anuncia el prefijo con mensajes RA y el equipo pone su parte), <b>DHCPv6</b> con estado o SLAAC + DHCPv6 sin estado (solo para el DNS).</p><p>La parte de equipo puede salir de la MAC (<b>EUI-64</b>) o ser aleatoria (extensiones de privacidad, lo que hace Windows por defecto).</p>⟦eui_p⟧⟦own6_p⟧",
+   "command": "netsh interface ipv6 show addresses",
+   "hint": "Compara tu fe80:: con la EUI-64 de la ficha: si no coincide, tu sistema la genera aleatoria.",
+   "dynamic": true
+  },
+  {
+   "title": "Wifi profesional: estándares y seguridad",
+   "module": "PAR",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Nombre</th><th align='left'>Estándar</th><th align='left'>Bandas</th><th align='left'>Novedad</th></tr><tr><td>Wi-Fi 4</td><td>802.11n</td><td>2,4 y 5 GHz</td><td>MIMO, canales de 40 MHz</td></tr><tr><td>Wi-Fi 5</td><td>802.11ac</td><td>5 GHz</td><td>Canales de 80/160 MHz, MU-MIMO de bajada</td></tr><tr><td>Wi-Fi 6 / 6E</td><td>802.11ax</td><td>2,4, 5 (y 6 GHz en 6E)</td><td>OFDMA, BSS Coloring, TWT</td></tr><tr><td>Wi-Fi 7</td><td>802.11be</td><td>2,4, 5 y 6 GHz</td><td>Canales de 320 MHz, MLO (varias bandas a la vez)</td></tr></table><p><b>Personal (PSK/SAE)</b>: una contraseña para todos. <b>Empresarial (802.1X)</b>: cada usuario entra con sus credenciales o un certificado, el punto de acceso pregunta a un servidor <b>RADIUS</b> y se usa EAP (PEAP, EAP-TLS). Si alguien se va de la empresa se le da de baja a él solo.</p><p>En una empresa los puntos de acceso los gestiona una <b>controladora</b> y se planifican canales sin solape (1/6/11 en 2,4 GHz), potencia moderada y roaming rápido (802.11r/k/v).</p>",
+   "command": "netsh wlan show interfaces",
+   "hint": "Mira el tipo de autenticación (WPA2-Personal, WPA3…).",
+   "dynamic": false
+  },
+  {
+   "title": "DHCP a fondo: DORA, reservas y relay",
+   "module": "SRI",
+   "body": "<p>Un cliente consigue IP en cuatro pasos (<b>DORA</b>), por UDP 67 (servidor) y 68 (cliente):</p><ol><li><b>Discover</b>: el cliente pregunta por broadcast.</li><li><b>Offer</b>: el servidor le ofrece una IP.</li><li><b>Request</b>: el cliente la pide (también por broadcast, para que los demás servidores sepan que no aceptó su oferta).</li><li><b>Ack</b>: el servidor la confirma.</li></ol><p>A mitad de la concesión (T1, 50 %) el cliente intenta renovarla con su servidor; al 87,5 % (T2) con cualquiera. Opciones más usadas: 1 máscara, 3 puerta de enlace, 6 DNS, 15 dominio, 51 tiempo de concesión, 66/67 arranque por red (PXE).</p><p>Como el Discover es broadcast, no pasa de un router: hace falta un <b>agente relay</b> (<code>ip helper-address</code> en Cisco) para tener un solo servidor DHCP para varias VLAN. Las <b>reservas</b> dan siempre la misma IP a una MAC (WifiQuién te ayuda en «Reservas DHCP»).</p>",
+   "command": "ipconfig /release; ipconfig /renew",
+   "hint": "Verás el proceso de pedir IP de nuevo (corta la red unos segundos).",
+   "dynamic": false
+  },
+  {
+   "title": "DNS a fondo: zonas y registros",
+   "module": "SRI",
+   "body": "<p>Un servidor <b>autoritativo</b> guarda las zonas de un dominio; un <b>resolutor recursivo</b> busca la respuesta por ti preguntando de forma <b>iterativa</b> a la raíz, al TLD y al autoritativo, y la guarda en caché el tiempo que marca el TTL.</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Registro</th><th align='left'>Para qué sirve</th></tr><tr><td>A / AAAA</td><td>Nombre → IPv4 / IPv6</td></tr><tr><td>CNAME</td><td>Alias de otro nombre</td></tr><tr><td>MX</td><td>Servidor de correo del dominio (con prioridad)</td></tr><tr><td>NS</td><td>Servidores autoritativos de la zona</td></tr><tr><td>SOA</td><td>Datos de la zona: servidor principal, correo del responsable, número de serie, tiempos</td></tr><tr><td>PTR</td><td>IP → nombre (zona inversa, in-addr.arpa)</td></tr><tr><td>TXT</td><td>Texto libre: SPF, DKIM, verificaciones</td></tr><tr><td>SRV</td><td>Servicio, puerto y servidor (_ldap._tcp, lo usa Active Directory)</td></tr></table><p>El servidor <b>secundario</b> copia la zona del primario con transferencias (AXFR/IXFR, por TCP 53), que hay que limitar a los secundarios. <b>DNSSEC</b> firma las respuestas para que no se puedan falsificar. Servidores habituales: BIND, Windows Server DNS, Unbound, dnsmasq.</p>⟦dns_p⟧",
+   "command": "nslookup -type=mx gmail.com",
+   "hint": "Pide los servidores de correo de un dominio; prueba también -type=ns y -type=soa.",
+   "dynamic": true
+  },
+  {
+   "title": "Servicios web: HTTP, HTTPS y servidores",
+   "module": "SRI",
+   "body": "<p><b>HTTP</b> (TCP 80) es texto: el cliente manda un método (GET, POST, PUT, DELETE…) y el servidor responde con un código: <b>2xx</b> bien (200), <b>3xx</b> redirección (301, 302), <b>4xx</b> error del cliente (401, 403, 404) y <b>5xx</b> error del servidor (500, 502, 503).</p><p><b>HTTPS</b> (TCP 443) mete HTTP dentro de <b>TLS</b>: el servidor presenta un <b>certificado</b> firmado por una autoridad (CA) en la que confía el navegador y se acuerda una clave de sesión. Hoy se usan TLS 1.2 y 1.3; Let's Encrypt da certificados gratuitos con ACME.</p><p>Servidores: <b>Apache</b> (VirtualHost, .htaccess), <b>Nginx</b> (bloques server, muy usado como <b>proxy inverso</b> y balanceador) e <b>IIS</b> en Windows Server. Varios dominios en la misma IP se distinguen por la cabecera Host (y por SNI en TLS).</p>",
+   "command": "curl -I https://www.wikipedia.org",
+   "hint": "Muestra solo las cabeceras: código de respuesta, servidor, HSTS…",
+   "dynamic": false
+  },
+  {
+   "title": "Correo electrónico: SMTP, IMAP, POP3",
+   "module": "SRI",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Protocolo</th><th align='left'>Uso</th><th align='left'>Puertos</th></tr><tr><td>SMTP</td><td>Enviar correo y pasarlo entre servidores</td><td>25 (servidores), 587 (STARTTLS), 465 (TLS)</td></tr><tr><td>IMAP</td><td>Leer dejando el correo en el servidor</td><td>143 / 993 (TLS)</td></tr><tr><td>POP3</td><td>Descargar el correo al equipo</td><td>110 / 995 (TLS)</td></tr></table><p>El servidor que envía busca el registro <b>MX</b> del dominio destino. Contra la suplantación: <b>SPF</b> (TXT con las IP autorizadas a enviar), <b>DKIM</b> (firma criptográfica del mensaje) y <b>DMARC</b> (qué hacer si fallan y a quién informar). Software: Postfix (MTA), Dovecot (IMAP/POP3), Exchange.</p><p>Muchas operadoras domésticas bloquean la salida al puerto 25 para frenar el spam.</p>",
+   "command": "nslookup -type=txt gmail.com",
+   "hint": "Busca la línea que empieza por v=spf1.",
+   "dynamic": false
+  },
+  {
+   "title": "Acceso remoto y transferencia de ficheros",
+   "module": "SRI",
+   "body": "<table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Servicio</th><th align='left'>Puerto</th><th align='left'>Comentario</th></tr><tr><td>SSH</td><td>TCP 22</td><td>Terminal cifrada; mejor con claves que con contraseña</td></tr><tr><td>SFTP / SCP</td><td>TCP 22</td><td>Ficheros sobre SSH</td></tr><tr><td>FTP</td><td>TCP 21 (+20 o puertos pasivos)</td><td>Sin cifrar; modo activo y pasivo</td></tr><tr><td>FTPS</td><td>TCP 21 / 990</td><td>FTP con TLS</td></tr><tr><td>RDP</td><td>TCP/UDP 3389</td><td>Escritorio remoto de Windows; nunca expuesto a Internet sin VPN</td></tr><tr><td>VNC</td><td>TCP 5900+</td><td>Escritorio remoto multiplataforma</td></tr><tr><td>Telnet</td><td>TCP 23</td><td>Obsoleto: todo en claro</td></tr></table><p>Claves SSH: se generan con <b>ssh-keygen</b>, la pública se copia al servidor (<code>~/.ssh/authorized_keys</code>) y la privada no sale de tu equipo. En el servidor conviene desactivar <code>PasswordAuthentication</code> y el acceso directo de root.</p><p>FTP <b>activo</b>: el servidor abre la conexión de datos hacia el cliente (problemas con NAT). <b>Pasivo</b>: el cliente abre las dos, por eso es el que se usa hoy.</p>",
+   "command": "ssh-keygen -t ed25519",
+   "hint": "Crea un par de claves moderno (en Windows 10/11 viene OpenSSH).",
+   "dynamic": false
+  },
+  {
+   "title": "NAT, PAT y proxy",
+   "module": "SRI",
+   "body": "<p>Tipos de NAT:</p><ul><li><b>SNAT / PAT</b> (NAT con sobrecarga): muchas IP privadas salen con una pública distinguiéndose por el puerto de origen. Es lo que hace tu router.</li><li><b>DNAT / redirección de puertos</b>: lo que llega a la IP pública en un puerto se manda a un equipo interno (por ejemplo, 443 → servidor web en la DMZ).</li><li><b>NAT estático 1:1</b>: una pública fija para un equipo interno.</li><li><b>CGNAT</b>: la operadora hace NAT otra vez (rango 100.64.0.0/10); no puedes abrir puertos.</li></ul><p>Un <b>proxy</b> trabaja en capa 7: el cliente le pide la web y él la trae. Sirve para cachear, filtrar y registrar accesos (Squid). Puede ser explícito (configurado en el navegador o por WPAD) o <b>transparente</b> (el router desvía el tráfico). Un <b>proxy inverso</b> está delante de los servidores, no de los clientes.</p>",
+   "command": "netsh winhttp show proxy",
+   "hint": "Comprueba si tu equipo usa un proxy.",
+   "dynamic": false
+  },
+  {
+   "title": "Cortafuegos: filtrado con estado",
+   "module": "SAD",
+   "body": "<p>Un cortafuegos <b>con estado</b> recuerda las conexiones: si dejas salir una, deja volver sus respuestas (ESTABLISHED, RELATED) sin regla extra. La política segura es <b>denegar todo por defecto</b> y permitir solo lo necesario.</p><p>En Linux, el filtro del núcleo es <b>netfilter</b>, que se maneja con <b>nftables</b> (actual) o iptables. Cadenas: <b>input</b> (hacia el propio equipo), <b>output</b> (desde él) y <b>forward</b> (lo que lo atraviesa, si hace de router). Ejemplo nftables:</p><p><code>nft add rule inet filter input tcp dport 22 ip saddr 192.168.10.0/24 accept</code></p><p>WifiQuién Gateway usa nftables precisamente así para bloquear o limitar aparatos. En Windows: Firewall de Windows Defender con perfiles dominio/privado/público.</p><p>Arquitectura con <b>DMZ</b>: los servidores que se publican a Internet en una red aparte; desde la DMZ no se puede iniciar conexión hacia la LAN.</p>",
+   "command": "netsh advfirewall show allprofiles",
+   "hint": "Lista el estado y las reglas de tu cortafuegos.",
+   "dynamic": false
+  },
+  {
+   "title": "VPN: túneles cifrados",
+   "module": "SAD",
+   "body": "<p>Una <b>VPN</b> crea un túnel cifrado sobre una red no fiable. Dos usos: <b>acceso remoto</b> (un teletrabajador a la oficina) y <b>sitio a sitio</b> (dos sedes unidas entre routers).</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Tecnología</th><th align='left'>Transporte</th><th align='left'>Notas</th></tr><tr><td>IPsec (IKEv2)</td><td>UDP 500/4500, ESP</td><td>Estándar en routers y cortafuegos; sitio a sitio</td></tr><tr><td>OpenVPN</td><td>UDP o TCP 1194</td><td>TLS, muy flexible</td></tr><tr><td>WireGuard</td><td>UDP 51820</td><td>Muy simple y rápido; claves públicas como SSH</td></tr><tr><td>SSL VPN</td><td>TCP 443</td><td>Desde el navegador o un cliente; pasa casi cualquier cortafuegos</td></tr></table><p>Conceptos: <b>split tunneling</b> (solo el tráfico de la empresa va por la VPN), autenticación con certificados o doble factor, y no solapar rangos (si casa y oficina usan 192.168.1.0/24, el túnel da problemas: por eso las empresas usan rangos menos comunes).</p>",
+   "command": "route print -4",
+   "hint": "Con una VPN activa verás rutas nuevas hacia la red remota.",
+   "dynamic": false
+  },
+  {
+   "title": "Alta disponibilidad y redundancia",
+   "module": "SAD",
+   "body": "<p>La disponibilidad se mide en «nueves»:</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Disponibilidad</th><th align='left'>Caída máxima al año</th></tr><tr><td>99 %</td><td>3,65 días</td></tr><tr><td>99,9 %</td><td>8,76 horas</td></tr><tr><td>99,99 %</td><td>52,6 minutos</td></tr><tr><td>99,999 %</td><td>5,26 minutos</td></tr></table><p>Técnicas: eliminar <b>puntos únicos de fallo</b> (dos fuentes de alimentación, dos enlaces, dos operadoras), agregación de enlaces (<b>LACP</b>, 802.3ad), <b>VRRP</b> (estándar) o HSRP (Cisco) para que dos routers compartan una IP de puerta de enlace virtual, balanceadores de carga, clústeres activo-pasivo o activo-activo, RAID en discos y SAI.</p><p>Y <b>copias de seguridad</b> con la regla 3-2-1: 3 copias, en 2 soportes distintos, 1 fuera de la empresa. RAID no es una copia de seguridad.</p>",
+   "command": "ping -t ⟦gw⟧",
+   "hint": "Déjalo corriendo y desconecta un cable: así se mide cuánto tarda en recuperarse un enlace.",
+   "dynamic": true
+  },
+  {
+   "title": "Monitorización: SNMP, syslog y alertas",
+   "module": "SAD",
+   "body": "<p>Para saber qué pasa en una red hay que medirla de forma continua:</p><ul><li><b>SNMP</b>: consultas a los equipos por UDP 161 (contadores de interfaces, CPU…) y avisos (<i>traps</i>) al gestor por UDP 162. La versión 2c usa una «comunidad» que viaja en claro; la 3 añade usuario, autenticación y cifrado. La información se organiza en la <b>MIB</b> (OID).</li><li><b>Syslog</b> (UDP 514 o TCP/TLS): los equipos mandan sus registros a un servidor central con nivel de gravedad 0 (emergencia) a 7 (depuración).</li><li><b>NetFlow / sFlow / IPFIX</b>: quién habla con quién y cuánto.</li><li>Herramientas: Zabbix, Nagios/Icinga, PRTG, LibreNMS, Grafana.</li></ul><p>WifiQuién hace una versión doméstica de esto: monitor de latencia y pérdida, historial de aparatos, alertas por aparato nuevo y consumo por IP con el Gateway.</p>",
+   "command": "Get-WinEvent -LogName System -MaxEvents 10",
+   "hint": "Los últimos eventos del sistema: el «syslog» de tu equipo.",
+   "dynamic": false
+  },
+  {
+   "title": "Ataques de red de capa 2 y cómo se paran",
+   "module": "SAD",
+   "body": "<p>En ASIR hay que conocerlos para <b>defender</b> la red (probarlos solo en un laboratorio propio):</p><table cellpadding='4' cellspacing='0' border='1' style='border-collapse:collapse'><tr><th align='left'>Ataque</th><th align='left'>Qué hace</th><th align='left'>Defensa en el switch</th></tr><tr><td>Suplantación ARP</td><td>Un equipo dice ser el router para ver el tráfico</td><td>Dynamic ARP Inspection</td></tr><tr><td>DHCP falso</td><td>Un servidor no autorizado reparte una puerta de enlace trampa</td><td>DHCP Snooping</td></tr><tr><td>Agotamiento DHCP</td><td>Pide todas las IP con MAC inventadas</td><td>DHCP Snooping + límite de peticiones</td></tr><tr><td>Inundación MAC</td><td>Llena la tabla CAM para que el switch inunde</td><td>Port Security (máx. MAC por puerto)</td></tr><tr><td>Salto de VLAN</td><td>Doble etiqueta o negociar un troncal</td><td>Desactivar DTP, VLAN nativa sin usar</td></tr><tr><td>Bucle o BPDU falsa</td><td>Hacerse puente raíz</td><td>BPDU Guard, Root Guard</td></tr></table><p>Además: <b>802.1X</b> en los puertos de cable (solo entra quien se autentica), apagar los puertos que no se usan y separar la VLAN de gestión. El detector de intrusos de WifiQuién avisa de cambios de MAC del router, que es el síntoma típico de una suplantación ARP.</p>",
+   "command": "arp -a",
+   "hint": "Si dos IP distintas tienen la misma MAC que tu router, investígalo.",
+   "dynamic": false
+  },
+  {
+   "title": "Auditoría, bastionado y legalidad",
+   "module": "SAD",
+   "body": "<p><b>Bastionar</b> (hardening) es reducir la superficie de ataque: cerrar servicios y puertos que no se usan, actualizar el firmware, cambiar credenciales por defecto, mínimos privilegios, registrar y revisar accesos.</p><p>Una auditoría sigue fases: alcance y <b>autorización por escrito</b>, reconocimiento, análisis de vulnerabilidades, informe con riesgos y recomendaciones, y verificación de las correcciones. Herramientas habituales: Nmap, OpenVAS/Greenbone, Wireshark, Lynis.</p><p><b>Legalidad</b>: acceder sin permiso a un sistema o interceptar comunicaciones ajenas es delito en España (artículos 197 bis y siguientes del Código Penal). Escanea y analiza solo redes tuyas o con permiso expreso. Por eso WifiQuién solo mira la red en la que estás y no incluye herramientas de ataque. El RGPD obliga además a proteger los datos personales que haya en registros y capturas.</p>",
+   "command": "netstat -abno",
+   "hint": "Lista los servicios que escuchan en tu equipo: ¿sobra alguno?",
+   "dynamic": false
+  }
+ ],
+ "bank": [
+  {
+   "module": "RL",
+   "text": "¿Qué tipo de red es la de tu casa?",
+   "options": [
+    "PAN",
+    "LAN",
+    "MAN",
+    "WAN"
+   ],
+   "correct": 1,
+   "why": "Una red local (LAN) cubre una casa, un aula o una oficina."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué topología usan casi todas las redes de cable actuales?",
+   "options": [
+    "Bus",
+    "Anillo",
+    "Estrella",
+    "Malla"
+   ],
+   "correct": 2,
+   "why": "Todos los equipos se conectan a un switch central."
+  },
+  {
+   "module": "RL",
+   "text": "¿Cuál es la longitud máxima de un enlace de par trenzado Ethernet?",
+   "options": [
+    "10 m",
+    "55 m",
+    "100 m",
+    "1 km"
+   ],
+   "correct": 2,
+   "why": "100 m en total: 90 m de cableado fijo y 10 m de latiguillos."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué categoría mínima de cable se usa para gigabit Ethernet?",
+   "options": [
+    "Cat. 3",
+    "Cat. 5",
+    "Cat. 5e",
+    "Cat. 7A"
+   ],
+   "correct": 2,
+   "why": "Cat. 5e es la mínima para 1000BASE-T; cat. 6A llega a 10 Gbps."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué medio no sufre interferencias electromagnéticas?",
+   "options": [
+    "UTP",
+    "Coaxial",
+    "Fibra óptica",
+    "Wifi"
+   ],
+   "correct": 2,
+   "why": "La fibra transmite luz, no corriente eléctrica."
+  },
+  {
+   "module": "RL",
+   "text": "En la norma T568B, ¿qué color va en el pin 1?",
+   "options": [
+    "Blanco-verde",
+    "Blanco-naranja",
+    "Naranja",
+    "Azul"
+   ],
+   "correct": 1,
+   "why": "T568B: blanco-naranja, naranja, blanco-verde, azul, blanco-azul, verde, blanco-marrón, marrón."
+  },
+  {
+   "module": "RL",
+   "text": "Un cable con T568A en un extremo y T568B en el otro es…",
+   "options": [
+    "Directo",
+    "Cruzado",
+    "De consola",
+    "Coaxial"
+   ],
+   "correct": 1,
+   "why": "Las dos normas intercambian los pares naranja y verde: el resultado es un cable cruzado."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué aparato reenvía las tramas solo al puerto del destino?",
+   "options": [
+    "Hub",
+    "Switch",
+    "Repetidor",
+    "Módem"
+   ],
+   "correct": 1,
+   "why": "El switch aprende las MAC de cada puerto; el hub repite por todos."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué aparato une tu red local con Internet?",
+   "options": [
+    "Switch",
+    "Hub",
+    "Router",
+    "Patch panel"
+   ],
+   "correct": 2,
+   "why": "El router encamina entre redes distintas (capa 3)."
+  },
+  {
+   "module": "RL",
+   "text": "¿Dónde terminan los cables horizontales dentro del armario?",
+   "options": [
+    "En la roseta",
+    "En el panel de parcheo",
+    "En el SAI",
+    "En la ONT"
+   ],
+   "correct": 1,
+   "why": "El panel de parcheo recoge el cableado fijo; los latiguillos lo unen al switch."
+  },
+  {
+   "module": "RL",
+   "text": "¿Cuánto vale 11000000 en decimal?",
+   "options": [
+    "128",
+    "192",
+    "224",
+    "255"
+   ],
+   "correct": 1,
+   "why": "128 + 64 = 192."
+  },
+  {
+   "module": "RL",
+   "text": "¿Cuánto es 255 en binario?",
+   "options": [
+    "11111110",
+    "11111111",
+    "10000000",
+    "01111111"
+   ],
+   "correct": 1,
+   "why": "Todos los bits a 1: 128+64+32+16+8+4+2+1 = 255."
+  },
+  {
+   "module": "RL",
+   "text": "¿Cuánto vale el número hexadecimal FF en decimal?",
+   "options": [
+    "15",
+    "100",
+    "255",
+    "256"
+   ],
+   "correct": 2,
+   "why": "F = 15: 15×16 + 15 = 255."
+  },
+  {
+   "module": "RL",
+   "text": "¿De qué clase es la IP 172.20.5.9?",
+   "options": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "correct": 1,
+   "why": "El primer octeto (172) está entre 128 y 191."
+  },
+  {
+   "module": "RL",
+   "text": "¿Cuál de estas IP es privada?",
+   "options": [
+    "8.8.8.8",
+    "192.168.10.4",
+    "80.58.0.1",
+    "172.32.1.1"
+   ],
+   "correct": 1,
+   "why": "Privadas: 10.x, 172.16–31.x y 192.168.x. 172.32 ya es pública."
+  },
+  {
+   "module": "RL",
+   "text": "Un equipo tiene la IP 169.254.20.7. ¿Qué significa?",
+   "options": [
+    "Que tiene IP pública",
+    "Que no ha encontrado servidor DHCP",
+    "Que es el router",
+    "Que usa IPv6"
+   ],
+   "correct": 1,
+   "why": "Es una dirección APIPA: Windows se la pone sola si nadie le da IP."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué IP usa un equipo para hablar consigo mismo?",
+   "options": [
+    "0.0.0.0",
+    "127.0.0.1",
+    "192.168.1.1",
+    "255.255.255.255"
+   ],
+   "correct": 1,
+   "why": "127.0.0.1 es la dirección de loopback."
+  },
+  {
+   "module": "RL",
+   "text": "Con máscara 255.255.255.0, ¿están 192.168.1.20 y 192.168.2.20 en la misma red?",
+   "options": [
+    "Sí",
+    "No",
+    "Solo por wifi",
+    "Depende del DNS"
+   ],
+   "correct": 1,
+   "why": "Con /24 tienen que coincidir los tres primeros números: 1 ≠ 2."
+  },
+  {
+   "module": "RL",
+   "text": "¿Qué canales de 2,4 GHz no se solapan?",
+   "options": [
+    "1, 6 y 11",
+    "1, 2 y 3",
+    "6, 7 y 8",
+    "Todos"
+   ],
+   "correct": 0,
+   "why": "Solo 1, 6 y 11 están lo bastante separados."
+  },
+  {
+   "module": "RL",
+   "text": "Si ping 127.0.0.1 falla, el problema está en…",
+   "options": [
+    "El router",
+    "La operadora",
+    "El propio equipo",
+    "El DNS"
+   ],
+   "correct": 2,
+   "why": "Ese ping no sale del equipo: falla la pila TCP/IP o la tarjeta."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué puerto usa HTTPS?",
+   "options": [
+    "21",
+    "80",
+    "443",
+    "8080"
+   ],
+   "correct": 2,
+   "why": "HTTP usa el 80 y HTTPS el 443."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué servicio reparte automáticamente las IP?",
+   "options": [
+    "DNS",
+    "DHCP",
+    "FTP",
+    "SMTP"
+   ],
+   "correct": 1,
+   "why": "DHCP da IP, máscara, puerta de enlace y DNS."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué conviene usar para que la impresora tenga siempre la misma IP?",
+   "options": [
+    "Una reserva DHCP",
+    "Reiniciarla",
+    "Cambiar el DNS",
+    "Un cable cruzado"
+   ],
+   "correct": 0,
+   "why": "La reserva asocia su MAC a una IP fija desde el router."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué archivo consulta el equipo antes de preguntar al DNS?",
+   "options": [
+    "boot.ini",
+    "hosts",
+    "autoexec.bat",
+    "passwd"
+   ],
+   "correct": 1,
+   "why": "El archivo hosts asocia nombres e IP a mano."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué comando vacía la caché DNS en Windows?",
+   "options": [
+    "ipconfig /release",
+    "ipconfig /flushdns",
+    "ping -t",
+    "netstat -a"
+   ],
+   "correct": 1,
+   "why": "ipconfig /flushdns borra las respuestas guardadas."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué protocolo usa Windows para compartir carpetas?",
+   "options": [
+    "NFS",
+    "SMB",
+    "FTP",
+    "HTTP"
+   ],
+   "correct": 1,
+   "why": "SMB (puerto 445). En Linux, Samba lo implementa."
+  },
+  {
+   "module": "SR",
+   "text": "Si los permisos de compartición dan «Cambiar» y los de NTFS solo «Leer», el usuario puede…",
+   "options": [
+    "Cambiar",
+    "Leer",
+    "Nada",
+    "Control total"
+   ],
+   "correct": 1,
+   "why": "Se aplica el permiso más restrictivo de los dos."
+  },
+  {
+   "module": "SR",
+   "text": "¿Por qué no aparece un equipo en «Red» de Windows?",
+   "options": [
+    "Porque su red está como pública",
+    "Porque tiene IP privada",
+    "Porque usa DHCP",
+    "Porque tiene cable"
+   ],
+   "correct": 0,
+   "why": "En el perfil público Windows desactiva la detección de redes."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué alternativa cifrada conviene usar en vez de FTP?",
+   "options": [
+    "Telnet",
+    "SFTP",
+    "HTTP",
+    "TFTP"
+   ],
+   "correct": 1,
+   "why": "SFTP va sobre SSH y cifra usuario, contraseña y datos."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué dirección pruebas en el navegador para ver tu propio servidor web?",
+   "options": [
+    "http://localhost",
+    "http://0.0.0.0",
+    "http://255.255.255.255",
+    "ftp://localhost"
+   ],
+   "correct": 0,
+   "why": "localhost es el propio equipo (127.0.0.1)."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué puerto usa el Escritorio remoto de Windows?",
+   "options": [
+    "22",
+    "443",
+    "3389",
+    "5900"
+   ],
+   "correct": 2,
+   "why": "RDP usa el 3389; VNC, el 5900 y siguientes; SSH, el 22."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué protocolo deja el correo en el servidor y lo sincroniza en todos tus dispositivos?",
+   "options": [
+    "POP3",
+    "IMAP",
+    "SMTP",
+    "SNMP"
+   ],
+   "correct": 1,
+   "why": "IMAP sincroniza; POP3 descarga a un solo equipo."
+  },
+  {
+   "module": "SR",
+   "text": "¿Qué protocolo se usa para enviar correo?",
+   "options": [
+    "SMTP",
+    "IMAP",
+    "POP3",
+    "DNS"
+   ],
+   "correct": 0,
+   "why": "SMTP envía (587 desde un cliente); IMAP y POP3 reciben."
+  },
+  {
+   "module": "SR",
+   "text": "Para usar SSH desde Windows 10/11…",
+   "options": [
+    "Hay que comprar un programa",
+    "Viene el cliente OpenSSH",
+    "No se puede",
+    "Hay que usar Telnet"
+   ],
+   "correct": 1,
+   "why": "Windows incluye el cliente OpenSSH: basta con escribir ssh usuario@equipo."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué tres propiedades protege la seguridad de la información?",
+   "options": [
+    "Velocidad, coste y tamaño",
+    "Confidencialidad, integridad y disponibilidad",
+    "Hardware, software y red",
+    "Usuario, contraseña y correo"
+   ],
+   "correct": 1,
+   "why": "Es la tríada CID (CIA en inglés)."
+  },
+  {
+   "module": "SI",
+   "text": "Un punto débil de un sistema que puede aprovecharse se llama…",
+   "options": [
+    "Activo",
+    "Amenaza",
+    "Vulnerabilidad",
+    "Salvaguarda"
+   ],
+   "correct": 2,
+   "why": "La amenaza aprovecha una vulnerabilidad para dañar un activo."
+  },
+  {
+   "module": "SI",
+   "text": "Una copia de seguridad es una medida…",
+   "options": [
+    "Activa",
+    "Pasiva",
+    "Física",
+    "Ilegal"
+   ],
+   "correct": 1,
+   "why": "No evita el incidente, pero reduce sus consecuencias."
+  },
+  {
+   "module": "SI",
+   "text": "¿Cuál es la contraseña más robusta?",
+   "options": [
+    "P@ss1",
+    "123456789",
+    "tortuga-lunes-faro-cometa",
+    "Admin2024"
+   ],
+   "correct": 2,
+   "why": "Una frase larga de palabras al azar tiene mucha más entropía."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué añade la verificación en dos pasos?",
+   "options": [
+    "Una segunda contraseña igual",
+    "Algo que tienes, como el móvil",
+    "Más velocidad",
+    "Un antivirus"
+   ],
+   "correct": 1,
+   "why": "Combina algo que sabes (la contraseña) con algo que tienes."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué malware cifra tus archivos y pide un rescate?",
+   "options": [
+    "Adware",
+    "Ransomware",
+    "Gusano",
+    "Spyware"
+   ],
+   "correct": 1,
+   "why": "El ransomware secuestra los datos; la mejor defensa es una copia desconectada."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué malware se propaga solo por la red sin que lo abras?",
+   "options": [
+    "Virus",
+    "Gusano",
+    "Troyano",
+    "Adware"
+   ],
+   "correct": 1,
+   "why": "El gusano se replica por la red aprovechando fallos."
+  },
+  {
+   "module": "SI",
+   "text": "Un correo de «tu banco» con prisa y un enlace a banco-verificacion-segura.com es probablemente…",
+   "options": [
+    "Un aviso real",
+    "Phishing",
+    "Spam inofensivo",
+    "Una actualización"
+   ],
+   "correct": 1,
+   "why": "Prisa, amenaza y dominio que no es el oficial: phishing."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué copia guarda lo cambiado desde la última copia completa?",
+   "options": [
+    "Incremental",
+    "Diferencial",
+    "Espejo",
+    "Completa"
+   ],
+   "correct": 1,
+   "why": "La diferencial va siempre contra la última completa; la incremental, contra la última copia de cualquier tipo."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué dice la regla 3-2-1?",
+   "options": [
+    "3 contraseñas, 2 usuarios, 1 equipo",
+    "3 copias, 2 soportes, 1 fuera",
+    "3 antivirus, 2 cortafuegos, 1 VPN",
+    "3 discos en RAID"
+   ],
+   "correct": 1,
+   "why": "Tres copias, en dos soportes distintos, una fuera del lugar habitual."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué perfil del Firewall de Windows es el más restrictivo?",
+   "options": [
+    "Dominio",
+    "Privado",
+    "Público",
+    "Todos igual"
+   ],
+   "correct": 2,
+   "why": "El perfil público es para redes en las que no confías."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué aparato mantiene encendido un equipo durante un corte de luz?",
+   "options": [
+    "Un switch",
+    "Un SAI",
+    "Un RAID",
+    "Un router"
+   ],
+   "correct": 1,
+   "why": "El SAI (UPS) tiene baterías y filtra picos de tensión."
+  },
+  {
+   "module": "SI",
+   "text": "RAID 1 sirve para…",
+   "options": [
+    "Hacer copias de seguridad",
+    "Seguir funcionando si falla un disco",
+    "Ir más rápido en Internet",
+    "Cifrar el disco"
+   ],
+   "correct": 1,
+   "why": "Duplica los datos en dos discos, pero no protege de borrados ni de ransomware."
+  },
+  {
+   "module": "SI",
+   "text": "¿Qué ley europea protege los datos personales?",
+   "options": [
+    "LSSI",
+    "RGPD",
+    "LPI",
+    "ISO 9001"
+   ],
+   "correct": 1,
+   "why": "El Reglamento General de Protección de Datos; en España se completa con la LOPDGDD."
+  },
+  {
+   "module": "SI",
+   "text": "Entrar en el wifi del vecino adivinando su contraseña es…",
+   "options": [
+    "Legal si no rompes nada",
+    "Delito",
+    "Legal si es para aprender",
+    "Una falta leve"
+   ],
+   "correct": 1,
+   "why": "Acceder sin permiso a un sistema es delito (art. 197 bis del Código Penal)."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cuántos equipos utilizables tiene una subred /27?",
+   "options": [
+    "32",
+    "30",
+    "62",
+    "14"
+   ],
+   "correct": 1,
+   "why": "2^(32−27) − 2 = 32 − 2 = 30."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cuál es la dirección de red de 172.16.45.200/20?",
+   "options": [
+    "172.16.32.0",
+    "172.16.45.0",
+    "172.16.48.0",
+    "172.16.0.0"
+   ],
+   "correct": 0,
+   "why": "/20 deja 4 bits de red en el tercer octeto: bloques de 16. 45 cae en el bloque 32–47."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué máscara corresponde a /22?",
+   "options": [
+    "255.255.252.0",
+    "255.255.254.0",
+    "255.255.248.0",
+    "255.255.255.252"
+   ],
+   "correct": 0,
+   "why": "22 unos: 8 + 8 + 6 → el tercer octeto vale 11111100 = 252."
+  },
+  {
+   "module": "PAR",
+   "text": "Necesitas 6 subredes partiendo de un /24. ¿Qué prefijo usas?",
+   "options": [
+    "/25",
+    "/26",
+    "/27",
+    "/29"
+   ],
+   "correct": 2,
+   "why": "Hacen falta 3 bits prestados (2³ = 8 ≥ 6): /24 + 3 = /27."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué red resume 10.1.4.0/24, 10.1.5.0/24, 10.1.6.0/24 y 10.1.7.0/24?",
+   "options": [
+    "10.1.0.0/16",
+    "10.1.4.0/22",
+    "10.1.4.0/23",
+    "10.1.0.0/21"
+   ],
+   "correct": 1,
+   "why": "Las cuatro comparten los 22 primeros bits: 4 = 000001|00 … 7 = 000001|11."
+  },
+  {
+   "module": "PAR",
+   "text": "¿En qué capa OSI trabaja un switch tradicional?",
+   "options": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "correct": 1,
+   "why": "Reenvía tramas según la MAC de destino: capa 2 (enlace)."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué separa los dominios de broadcast?",
+   "options": [
+    "Un hub",
+    "Un switch sin VLAN",
+    "Un router",
+    "Un repetidor"
+   ],
+   "correct": 2,
+   "why": "Los broadcasts no atraviesan routers (ni pasan entre VLAN distintas)."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué estándar etiqueta las tramas con el número de VLAN?",
+   "options": [
+    "802.3",
+    "802.1Q",
+    "802.11",
+    "802.1X"
+   ],
+   "correct": 1,
+   "why": "802.1Q añade una etiqueta de 4 bytes con un VLAN ID de 12 bits."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Para qué sirve STP?",
+   "options": [
+    "Para cifrar los enlaces",
+    "Para evitar bucles de capa 2",
+    "Para repartir IP",
+    "Para enrutar entre VLAN"
+   ],
+   "correct": 1,
+   "why": "Bloquea enlaces redundantes para que no haya tormentas de broadcast."
+  },
+  {
+   "module": "PAR",
+   "text": "En STP, ¿qué switch es el puente raíz?",
+   "options": [
+    "El de mayor Bridge ID",
+    "El de menor Bridge ID",
+    "El que tenga más puertos",
+    "El primero que arranca"
+   ],
+   "correct": 1,
+   "why": "Gana el menor Bridge ID: prioridad (32768 por defecto) y, si empatan, la MAC más baja."
+  },
+  {
+   "module": "PAR",
+   "text": "Un router tiene rutas a 10.0.0.0/8, 10.1.0.0/16 y 10.1.2.0/24. ¿Por cuál envía a 10.1.2.9?",
+   "options": [
+    "10.0.0.0/8",
+    "10.1.0.0/16",
+    "10.1.2.0/24",
+    "Por la ruta por defecto"
+   ],
+   "correct": 2,
+   "why": "Se elige la coincidencia de prefijo más largo."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué distancia administrativa tiene OSPF en Cisco?",
+   "options": [
+    "1",
+    "90",
+    "110",
+    "120"
+   ],
+   "correct": 2,
+   "why": "Conectada 0, estática 1, EIGRP 90, OSPF 110, RIP 120."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cuál es la métrica de RIP?",
+   "options": [
+    "El ancho de banda",
+    "El número de saltos",
+    "El retardo",
+    "El coste"
+   ],
+   "correct": 1,
+   "why": "RIP cuenta saltos y considera inalcanzable un destino a 16."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cuál es el orden del saludo TCP?",
+   "options": [
+    "SYN, ACK, SYN+ACK",
+    "SYN, SYN+ACK, ACK",
+    "ACK, SYN, FIN",
+    "SYN, FIN, ACK"
+   ],
+   "correct": 1,
+   "why": "El cliente envía SYN, el servidor responde SYN+ACK y el cliente confirma con ACK."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cuál de estos servicios usa normalmente UDP?",
+   "options": [
+    "SSH",
+    "HTTP/1.1",
+    "DNS",
+    "SMTP"
+   ],
+   "correct": 2,
+   "why": "Las consultas DNS normales van por UDP 53 (TCP para respuestas grandes y transferencias)."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué prefijo IPv6 es de enlace local?",
+   "options": [
+    "2000::/3",
+    "fc00::/7",
+    "fe80::/10",
+    "ff00::/8"
+   ],
+   "correct": 2,
+   "why": "fe80::/10 es de enlace local; fc00::/7, única local; ff00::/8, multicast; 2000::/3, global."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Cómo se comprime 2001:0db8:0000:0000:0000:0000:0000:0001?",
+   "options": [
+    "2001:db8::1",
+    "2001:db8:0:0::1",
+    "2001:db8:::1",
+    "21:db8::1"
+   ],
+   "correct": 0,
+   "why": "Se quitan los ceros a la izquierda y la tira de grupos a cero se sustituye por :: (una sola vez)."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué mecanismo permite a un equipo configurarse IPv6 solo con los anuncios del router?",
+   "options": [
+    "DHCPv4",
+    "SLAAC",
+    "ARP",
+    "NAT64"
+   ],
+   "correct": 1,
+   "why": "SLAAC: el router envía mensajes RA con el prefijo y el equipo genera su identificador."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué seguridad wifi autentica a cada usuario contra un servidor RADIUS?",
+   "options": [
+    "WPA2-Personal",
+    "WEP",
+    "WPA2/WPA3-Enterprise (802.1X)",
+    "WPS"
+   ],
+   "correct": 2,
+   "why": "El modo empresarial usa 802.1X con EAP y un servidor RADIUS."
+  },
+  {
+   "module": "PAR",
+   "text": "¿Qué número de Wi-Fi corresponde a 802.11ax?",
+   "options": [
+    "Wi-Fi 4",
+    "Wi-Fi 5",
+    "Wi-Fi 6",
+    "Wi-Fi 7"
+   ],
+   "correct": 2,
+   "why": "n = Wi-Fi 4, ac = Wi-Fi 5, ax = Wi-Fi 6/6E, be = Wi-Fi 7."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Cuál es el orden de los mensajes DHCP?",
+   "options": [
+    "Request, Offer, Discover, Ack",
+    "Discover, Offer, Request, Ack",
+    "Discover, Request, Offer, Ack",
+    "Offer, Discover, Ack, Request"
+   ],
+   "correct": 1,
+   "why": "DORA: Discover, Offer, Request, Ack."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué puertos usa DHCP en IPv4?",
+   "options": [
+    "53 y 54",
+    "67 y 68",
+    "80 y 443",
+    "161 y 162"
+   ],
+   "correct": 1,
+   "why": "UDP 67 en el servidor y 68 en el cliente."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué hace falta para que un solo servidor DHCP atienda varias VLAN?",
+   "options": [
+    "Nada, el broadcast llega solo",
+    "Un agente relay (ip helper-address)",
+    "Un servidor DNS",
+    "STP"
+   ],
+   "correct": 1,
+   "why": "El Discover es broadcast y no cruza routers; el relay lo reenvía por unicast al servidor."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Cuándo intenta un cliente DHCP renovar su concesión por primera vez?",
+   "options": [
+    "Al 25 %",
+    "Al 50 %",
+    "Al 87,5 %",
+    "Cuando caduca"
+   ],
+   "correct": 1,
+   "why": "T1 = 50 % del tiempo de concesión; T2 = 87,5 %."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué registro DNS indica el servidor de correo de un dominio?",
+   "options": [
+    "A",
+    "CNAME",
+    "MX",
+    "PTR"
+   ],
+   "correct": 2,
+   "why": "MX (mail exchanger), con un número de prioridad."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué registro DNS se usa en la resolución inversa (IP → nombre)?",
+   "options": [
+    "PTR",
+    "SOA",
+    "SRV",
+    "AAAA"
+   ],
+   "correct": 0,
+   "why": "Los PTR viven en la zona in-addr.arpa (o ip6.arpa)."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué registro contiene el número de serie de la zona?",
+   "options": [
+    "NS",
+    "SOA",
+    "TXT",
+    "MX"
+   ],
+   "correct": 1,
+   "why": "El SOA guarda el servidor principal, el responsable, el serial y los tiempos de refresco."
+  },
+  {
+   "module": "SRI",
+   "text": "Un resolutor pregunta a la raíz, luego al TLD y luego al autoritativo. Esas consultas son…",
+   "options": [
+    "Recursivas",
+    "Iterativas",
+    "Inversas",
+    "Transferencias"
+   ],
+   "correct": 1,
+   "why": "El cliente hace una consulta recursiva al resolutor; el resolutor hace consultas iterativas."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué protocolo copia una zona DNS completa al servidor secundario?",
+   "options": [
+    "AXFR",
+    "ARP",
+    "ICMP",
+    "SNMP"
+   ],
+   "correct": 0,
+   "why": "AXFR (completa) o IXFR (incremental), por TCP 53."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué código HTTP significa «no encontrado»?",
+   "options": [
+    "200",
+    "301",
+    "403",
+    "404"
+   ],
+   "correct": 3,
+   "why": "404 Not Found; 403 es prohibido y 301 redirección permanente."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué permite alojar varios sitios HTTPS en la misma IP y puerto?",
+   "options": [
+    "NAT",
+    "SNI",
+    "ARP",
+    "DHCP"
+   ],
+   "correct": 1,
+   "why": "Con SNI el cliente dice en el saludo TLS a qué nombre quiere conectar."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Por qué puerto envía correo un cliente al servidor (con STARTTLS)?",
+   "options": [
+    "25",
+    "110",
+    "143",
+    "587"
+   ],
+   "correct": 3,
+   "why": "587 es el puerto de envío (submission); 25 queda para servidor a servidor."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué registro DNS publica las IP autorizadas a enviar correo de un dominio?",
+   "options": [
+    "MX",
+    "SPF (en un TXT)",
+    "PTR",
+    "CNAME"
+   ],
+   "correct": 1,
+   "why": "SPF se publica como registro TXT que empieza por v=spf1."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué protocolo deja el correo en el servidor y sincroniza carpetas?",
+   "options": [
+    "POP3",
+    "SMTP",
+    "IMAP",
+    "FTP"
+   ],
+   "correct": 2,
+   "why": "IMAP (143/993) trabaja sobre el buzón del servidor."
+  },
+  {
+   "module": "SRI",
+   "text": "En FTP pasivo, ¿quién abre la conexión de datos?",
+   "options": [
+    "El servidor",
+    "El cliente",
+    "El router",
+    "Nadie"
+   ],
+   "correct": 1,
+   "why": "En pasivo el cliente abre también la conexión de datos, por eso funciona detrás de NAT."
+  },
+  {
+   "module": "SRI",
+   "text": "¿Qué tipo de NAT hace un router doméstico para que todos salgan con una IP?",
+   "options": [
+    "NAT estático 1:1",
+    "PAT / NAT con sobrecarga",
+    "DNAT",
+    "NAT64"
+   ],
+   "correct": 1,
+   "why": "Traduce muchas IP privadas a una pública distinguiendo por puerto."
+  },
+  {
+   "module": "SRI",
+   "text": "Abrir el puerto 443 del router hacia un servidor interno es…",
+   "options": [
+    "SNAT",
+    "DNAT (redirección de puertos)",
+    "Proxy directo",
+    "VLAN"
+   ],
+   "correct": 1,
+   "why": "Se cambia el destino del paquete: Destination NAT."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué política es la recomendada en un cortafuegos?",
+   "options": [
+    "Permitir todo y bloquear lo malo",
+    "Denegar todo y permitir lo necesario",
+    "Bloquear solo ICMP",
+    "No registrar nada"
+   ],
+   "correct": 1,
+   "why": "Denegar por defecto reduce la superficie de ataque."
+  },
+  {
+   "module": "SAD",
+   "text": "En netfilter, ¿qué cadena filtra el tráfico que atraviesa el equipo cuando hace de router?",
+   "options": [
+    "input",
+    "output",
+    "forward",
+    "prerouting"
+   ],
+   "correct": 2,
+   "why": "input es hacia el propio equipo, output desde él y forward lo que pasa a través."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué es una DMZ?",
+   "options": [
+    "Una VLAN para impresoras",
+    "Una red aparte para los servidores publicados",
+    "Un tipo de VPN",
+    "Un protocolo de enrutamiento"
+   ],
+   "correct": 1,
+   "why": "Aísla lo que se publica a Internet para que, si cae, no dé acceso a la LAN."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué puerto usa WireGuard por defecto?",
+   "options": [
+    "UDP 51820",
+    "TCP 1194",
+    "UDP 500",
+    "TCP 443"
+   ],
+   "correct": 0,
+   "why": "WireGuard usa UDP (51820 por defecto); IPsec usa UDP 500/4500 y OpenVPN 1194."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Cuánto tiempo de caída al año permite una disponibilidad del 99,9 %?",
+   "options": [
+    "5 minutos",
+    "52 minutos",
+    "8,76 horas",
+    "3,65 días"
+   ],
+   "correct": 2,
+   "why": "0,1 % de 8760 horas = 8,76 horas."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué protocolo estándar hace que dos routers compartan una puerta de enlace virtual?",
+   "options": [
+    "STP",
+    "VRRP",
+    "LACP",
+    "OSPF"
+   ],
+   "correct": 1,
+   "why": "VRRP (RFC 5798); HSRP es la versión propietaria de Cisco."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué dice la regla de copias 3-2-1?",
+   "options": [
+    "3 discos en RAID 2+1",
+    "3 copias, 2 soportes, 1 fuera",
+    "3 días, 2 semanas, 1 mes",
+    "3 usuarios, 2 claves, 1 admin"
+   ],
+   "correct": 1,
+   "why": "Tres copias, en dos soportes distintos, una de ellas fuera de la organización."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Por qué puerto recibe el gestor SNMP las traps?",
+   "options": [
+    "161",
+    "162",
+    "514",
+    "123"
+   ],
+   "correct": 1,
+   "why": "161 para consultas a los equipos, 162 para los avisos (traps)."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué versión de SNMP cifra y autentica?",
+   "options": [
+    "v1",
+    "v2c",
+    "v3",
+    "Ninguna"
+   ],
+   "correct": 2,
+   "why": "v1 y v2c usan una comunidad en texto claro; v3 añade usuarios, autenticación y cifrado."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué función del switch frena los servidores DHCP falsos?",
+   "options": [
+    "Port Security",
+    "DHCP Snooping",
+    "PortFast",
+    "LACP"
+   ],
+   "correct": 1,
+   "why": "DHCP Snooping solo deja responder DHCP por los puertos marcados como de confianza."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué función del switch limita cuántas MAC puede haber en un puerto?",
+   "options": [
+    "BPDU Guard",
+    "Port Security",
+    "VTP",
+    "DAI"
+   ],
+   "correct": 1,
+   "why": "Port Security frena las inundaciones MAC y los equipos no autorizados."
+  },
+  {
+   "module": "SAD",
+   "text": "¿Qué hay que tener antes de auditar una red que no es tuya?",
+   "options": [
+    "Nada",
+    "Una VPN",
+    "Autorización expresa por escrito",
+    "Una IP pública"
+   ],
+   "correct": 2,
+   "why": "Sin autorización, escanear o acceder puede ser delito (art. 197 bis y siguientes del Código Penal)."
+  }
+ ],
+ "cases": [
+  {
+   "id": "s_cable",
+   "module": "RL",
+   "title": "El ordenador dice «Cable de red desconectado»",
+   "situation": "<p>El icono de red tiene una X roja y el LED del puerto de red del PC está apagado. Ayer funcionaba; han movido la mesa.</p>",
+   "options": [
+    "El DNS está mal",
+    "El cable se ha soltado o se ha dañado",
+    "Falta el antivirus",
+    "La IP es privada"
+   ],
+   "correct": 1,
+   "explanation": "Sin luz en el puerto no hay enlace físico: es lo primero que hay que mirar.",
+   "fix": "Comprobar el cable en los dos extremos, probar otro latiguillo y otro puerto del switch o de la roseta"
+  },
+  {
+   "id": "s_100",
+   "module": "RL",
+   "title": "El cable nuevo va a 100 Mbps",
+   "situation": "<p>Has crimpado un cable para un PC con tarjeta gigabit. Funciona, pero Windows dice «Velocidad: 100 Mbps». El tester marca bien los pines 1, 2, 3 y 6 y mal el 7 y el 8.</p>",
+   "options": [
+    "Es normal en cat. 5e",
+    "Falla un par: gigabit necesita los 8 hilos",
+    "El router es lento",
+    "Falta el DNS"
+   ],
+   "correct": 1,
+   "explanation": "Fast Ethernet solo usa los pines 1, 2, 3 y 6; gigabit usa los cuatro pares. Con un par mal, la tarjeta baja a 100 Mbps.",
+   "fix": "Volver a crimpar el conector siguiendo T568B y comprobarlo con el tester"
+  },
+  {
+   "id": "s_ipfija",
+   "module": "RL",
+   "title": "Tras cambiar el router, un PC no conecta",
+   "situation": "<p>La operadora ha cambiado el router. Todos los equipos van bien menos uno, que tiene:</p><pre>IPv4 ...... 192.168.0.50\nMáscara ... 255.255.255.0\nPuerta .... 192.168.0.1</pre><p>Los demás equipos tienen IP 192.168.1.x.</p>",
+   "options": [
+    "Tiene una IP fija de la red antigua",
+    "Tiene un virus",
+    "El cable es cruzado",
+    "Le falta el SAI"
+   ],
+   "correct": 0,
+   "explanation": "El router nuevo usa 192.168.1.0/24 y ese equipo sigue con una IP fija de la red anterior.",
+   "fix": "Poner «Obtener una dirección IP automáticamente» o una IP fija de la red nueva"
+  },
+  {
+   "id": "s_loop",
+   "module": "RL",
+   "title": "Ni siquiera responde el ping a sí mismo",
+   "situation": "<pre>ping 127.0.0.1\nError general.</pre><p>El equipo tampoco ve ninguna red, ni por cable ni por wifi.</p>",
+   "options": [
+    "Problema de la operadora",
+    "Falla la pila TCP/IP o el controlador de red del propio equipo",
+    "El router está apagado",
+    "El DNS está caído"
+   ],
+   "correct": 1,
+   "explanation": "El ping a 127.0.0.1 no sale del equipo: si falla, el problema está dentro.",
+   "fix": "Reinstalar el controlador de red y restablecer la pila: netsh int ip reset y netsh winsock reset (y reiniciar)"
+  },
+  {
+   "id": "s_wifi_lejos",
+   "module": "RL",
+   "title": "Internet va lento solo en una habitación",
+   "situation": "<p>Con cable, el test de velocidad da 600 Mbps. Por wifi en el salón da 300 Mbps, pero en el dormitorio del fondo da 15 Mbps y se corta. Señal: 25 %.</p>",
+   "options": [
+    "La operadora limita el dormitorio",
+    "Señal wifi débil por distancia y paredes",
+    "El PC tiene poca RAM",
+    "Falta un registro DNS"
+   ],
+   "correct": 1,
+   "explanation": "La velocidad del wifi cae con la distancia y los obstáculos.",
+   "fix": "Recolocar el router, añadir un punto de acceso por cable o un sistema mesh, o usar 5 GHz más cerca"
+  },
+  {
+   "id": "s_publica",
+   "module": "SR",
+   "title": "No veo el PC que comparte la impresora",
+   "situation": "<p>El PC del salón comparte su impresora. Desde el portátil no aparece en «Red» y <code>\\\\PC-SALON</code> no responde. En el PC del salón, la red figura como <b>Pública</b>.</p>",
+   "options": [
+    "La impresora no tiene tinta",
+    "El perfil de red público bloquea la detección y el uso compartido",
+    "Hay que usar FTP",
+    "El portátil necesita IP pública"
+   ],
+   "correct": 1,
+   "explanation": "En una red marcada como pública, Windows oculta el equipo y bloquea SMB.",
+   "fix": "Cambiar la red a Privada en el PC del salón y activar la detección de redes y el uso compartido"
+  },
+  {
+   "id": "s_dhcp_lleno",
+   "module": "SR",
+   "title": "Los últimos en llegar no tienen IP",
+   "situation": "<p>En una sala con 40 portátiles, los últimos en encenderse reciben 169.254.x.x. El DHCP del router tiene el rango 192.168.1.100 a 192.168.1.130.</p>",
+   "options": [
+    "El rango DHCP solo tiene 31 direcciones",
+    "El DNS es lento",
+    "El cable es UTP",
+    "Falta un antivirus"
+   ],
+   "correct": 0,
+   "explanation": "Del .100 al .130 hay 31 direcciones: cuando se agotan, los demás no reciben IP.",
+   "fix": "Ampliar el rango (por ejemplo .100 a .199) o bajar el tiempo de concesión"
+  },
+  {
+   "id": "s_ransom",
+   "module": "SI",
+   "title": "Los archivos han cambiado de nombre",
+   "situation": "<p>Todos los documentos de un PC acaban en <code>.locked</code> y hay un archivo LEEME.txt que pide un pago en criptomonedas para recuperarlos.</p>",
+   "options": [
+    "Un fallo del disco",
+    "Ransomware",
+    "Una actualización de Windows",
+    "Un problema de DNS"
+   ],
+   "correct": 1,
+   "explanation": "Es un ransomware: ha cifrado los archivos.",
+   "fix": "Desconectar el equipo de la red, no pagar, avisar al responsable (o al 017 del INCIBE), limpiar y restaurar desde una copia desconectada"
+  },
+  {
+   "id": "s_phishing",
+   "module": "SI",
+   "title": "Un correo urgente del banco",
+   "situation": "<p>«Su cuenta será bloqueada en 24 horas. Verifique sus datos aquí: <code>https://banco-seguridad-verificacion.com</code>». Viene de una dirección que no es la del banco.</p>",
+   "options": [
+    "Un aviso real que hay que atender ya",
+    "Un intento de phishing",
+    "Una actualización del navegador",
+    "Publicidad legal"
+   ],
+   "correct": 1,
+   "explanation": "Prisa, amenaza y un dominio que no es el oficial: es phishing.",
+   "fix": "No pulsar el enlace, no dar datos, avisar al banco por su canal oficial y borrar o reportar el correo"
+  },
+  {
+   "id": "s_router_admin",
+   "module": "SI",
+   "title": "Cualquiera puede entrar al router",
+   "situation": "<p>Revisando la red de una pequeña oficina, el panel del router acepta el usuario <code>admin</code> con la contraseña <code>admin</code>, y la gestión remota desde Internet está activada.</p>",
+   "options": [
+    "Es la configuración recomendada",
+    "Credenciales por defecto y gestión remota abierta: hay que corregirlo",
+    "Solo es un problema si hay wifi",
+    "Lo arregla el antivirus"
+   ],
+   "correct": 1,
+   "explanation": "Cualquiera que conozca el modelo puede entrar y cambiar la configuración, incluso desde Internet.",
+   "fix": "Cambiar la contraseña del panel, desactivar la gestión remota y actualizar el firmware"
+  },
+  {
+   "id": "apipa",
+   "module": "SRI",
+   "title": "El portátil tiene una IP rara",
+   "situation": "<p>Un usuario dice que no tiene Internet. En su equipo:</p><pre>Dirección IPv4 . . . . : 169.254.37.112\nMáscara de subred . . . : 255.255.0.0\nPuerta de enlace . . . : </pre>",
+   "options": [
+    "El DNS está caído",
+    "No ha recibido respuesta de ningún servidor DHCP",
+    "Tiene un virus",
+    "La IP pública ha cambiado"
+   ],
+   "correct": 1,
+   "explanation": "169.254.0.0/16 es APIPA: Windows se la pone sola cuando no le contesta ningún DHCP. El problema está entre el equipo y el servidor DHCP (cable, wifi, VLAN, relay o servidor parado).",
+   "fix": "ipconfig /renew · comprobar enlace y VLAN · revisar el servicio DHCP y el ip helper-address"
+  },
+  {
+   "id": "gw_fuera",
+   "module": "PAR",
+   "title": "Ve la red local pero no Internet",
+   "situation": "<p>Configuración estática de un servidor nuevo:</p><pre>IP ....... 192.168.20.130\nMáscara .. 255.255.255.128\nPuerta ... 192.168.20.1</pre><p>Hace ping a 192.168.20.140 pero no a 8.8.8.8.</p>",
+   "options": [
+    "La máscara es demasiado grande",
+    "La puerta de enlace está fuera de su subred",
+    "Falta el DNS",
+    "El switch tiene STP"
+   ],
+   "correct": 1,
+   "explanation": "Con /25, 192.168.20.130 está en la subred 192.168.20.128–255. La puerta 192.168.20.1 está en la otra mitad, así que el equipo no puede llegar a ella.",
+   "fix": "Poner una puerta de enlace de su subred (p. ej. 192.168.20.129) o corregir la máscara a /24"
+  },
+  {
+   "id": "dns",
+   "module": "SRI",
+   "title": "Por IP funciona, por nombre no",
+   "situation": "<pre>ping 8.8.8.8          → Respuesta desde 8.8.8.8: tiempo=14ms\nping www.ejemplo.es   → No se pudo encontrar el host</pre>",
+   "options": [
+    "El router no tiene Internet",
+    "Falla la resolución DNS",
+    "El cable está mal",
+    "Falta la ruta por defecto"
+   ],
+   "correct": 1,
+   "explanation": "Hay conectividad IP hasta Internet; lo que falla es traducir nombres. Revisa los servidores DNS configurados o el propio servidor DNS.",
+   "fix": "ipconfig /all (servidores DNS) · nslookup www.ejemplo.es 1.1.1.1 · ipconfig /flushdns"
+  },
+  {
+   "id": "duplicada",
+   "module": "PAR",
+   "title": "Se corta cada pocos minutos",
+   "situation": "<p>Windows avisa de «conflicto de direcciones IP». En el visor de eventos aparece la MAC <code>00:1B:A9:70:80:30</code> usando la misma IP que el equipo.</p>",
+   "options": [
+    "IP duplicada: otro aparato tiene una IP fija dentro del rango DHCP",
+    "El DNS es lento",
+    "Hay un bucle STP",
+    "El wifi está en el canal 6"
+   ],
+   "correct": 0,
+   "explanation": "Dos aparatos con la misma IP se pisan las entradas ARP. Suele ser una IP estática puesta dentro del rango que reparte el DHCP.",
+   "fix": "Buscar la MAC (fabricante con WifiQuién), sacar las estáticas del rango DHCP o usar reservas"
+  },
+  {
+   "id": "bucle",
+   "module": "PAR",
+   "title": "Toda la planta se cae de golpe",
+   "situation": "<p>Al conectar un switch pequeño debajo de una mesa, la red de toda la planta deja de funcionar. Los LED de todos los switches parpadean sin parar.</p>",
+   "options": [
+    "Un servidor DHCP falso",
+    "Un bucle de capa 2 (tormenta de broadcast)",
+    "Una saturación del enlace a Internet",
+    "La operadora ha cortado"
+   ],
+   "correct": 1,
+   "explanation": "Alguien ha conectado los dos extremos de un cable al mismo switch o hay dos caminos sin STP: los broadcasts circulan sin fin.",
+   "fix": "Quitar el cable que cierra el bucle · activar STP/RSTP y BPDU Guard en puertos de usuario"
+  },
+  {
+   "id": "rogue_dhcp",
+   "module": "SAD",
+   "title": "Algunos equipos reciben otra puerta de enlace",
+   "situation": "<p>Varios equipos tienen IP 192.168.0.x y puerta de enlace 192.168.0.1, cuando la red de la empresa es 10.10.0.0/16. Alguien ha traído un router de casa.</p>",
+   "options": [
+    "Un servidor DHCP no autorizado",
+    "Un fallo de DNS",
+    "SLAAC",
+    "La VLAN nativa"
+   ],
+   "correct": 0,
+   "explanation": "El router doméstico reparte IP con su propio DHCP y gana a veces la carrera al servidor legítimo.",
+   "fix": "Localizar el puerto por la MAC en la tabla CAM y apagarlo · activar DHCP Snooping"
+  },
+  {
+   "id": "mtu",
+   "module": "PAR",
+   "title": "Por la VPN, unas webs cargan y otras se quedan colgadas",
+   "situation": "<p>Con la VPN, <code>ping -f -l 1472 10.0.0.5</code> responde «Es necesario fragmentar el paquete»; con <code>-l 1380</code> funciona.</p>",
+   "options": [
+    "La MTU efectiva del túnel es menor de 1500 y algo bloquea los avisos ICMP",
+    "El DNS falla",
+    "Falta la ruta por defecto",
+    "Hay una IP duplicada"
+   ],
+   "correct": 0,
+   "explanation": "El túnel añade cabeceras, así que caben menos datos por paquete. Si el ICMP «fragmentation needed» se filtra, el descubrimiento de MTU falla y las conexiones grandes se cuelgan.",
+   "fix": "Ajustar la MTU/MSS del túnel (MSS clamping) y no bloquear ICMP tipo 3 en el cortafuegos"
+  },
+  {
+   "id": "vlan_trunk",
+   "module": "PAR",
+   "title": "Una VLAN nueva no llega a la otra planta",
+   "situation": "<p>Se ha creado la VLAN 30 en el switch principal. Los equipos de la VLAN 30 de la planta 1 se ven entre ellos, pero no con los de la planta 2. La VLAN 10 sí funciona entre plantas.</p>",
+   "options": [
+    "El enlace troncal no permite la VLAN 30",
+    "Hay que reiniciar el servidor DNS",
+    "Falta un registro MX",
+    "La wildcard es incorrecta"
+   ],
+   "correct": 0,
+   "explanation": "El troncal solo lleva las VLAN de su lista permitida (o la VLAN no existe en el otro switch).",
+   "fix": "Crear la VLAN 30 en los dos switches · switchport trunk allowed vlan add 30"
+  },
+  {
+   "id": "asym",
+   "module": "SAD",
+   "title": "Responde al ping pero no abre la web",
+   "situation": "<pre>ping 192.168.30.10                  → responde\nTest-NetConnection 192.168.30.10 -Port 80 → TcpTestSucceeded : False</pre>",
+   "options": [
+    "El servidor está apagado",
+    "El servicio web no escucha o un cortafuegos bloquea el puerto 80",
+    "Fallo de ARP",
+    "La máscara está mal"
+   ],
+   "correct": 1,
+   "explanation": "Si hay ping, hay red hasta el equipo. Falla la capa 4/7: el servicio está parado, escucha en otro puerto o el cortafuegos lo filtra.",
+   "fix": "En el servidor: netstat -ano | findstr :80 (o ss -tlnp) · revisar reglas del cortafuegos"
+  },
+  {
+   "id": "cgnat",
+   "module": "SRI",
+   "title": "La redirección de puertos no funciona nunca",
+   "situation": "<p>Se ha abierto el puerto 443 en el router hacia el servidor, pero desde fuera no conecta. La WAN del router tiene la IP <code>100.72.14.9</code>.</p>",
+   "options": [
+    "La operadora usa CGNAT: la IP de la WAN no es pública",
+    "Falta un registro PTR",
+    "HTTP/3 no funciona",
+    "La VLAN nativa es la 1"
+   ],
+   "correct": 0,
+   "explanation": "100.64.0.0/10 es espacio de CGNAT: hay otro NAT en la operadora y desde Internet no se llega al router.",
+   "fix": "Pedir IP pública a la operadora, usar IPv6 o un túnel/VPN saliente"
+  }
+ ],
+ "glossary": [
+  {
+   "term": "ARP",
+   "text": "Protocolo que averigua la MAC que corresponde a una IP dentro de la red local.",
+   "level": ""
+  },
+  {
+   "term": "Ancho de banda",
+   "text": "Cantidad de datos que caben por la conexión por segundo. Se mide en Mbps.",
+   "level": ""
+  },
+  {
+   "term": "Banda (wifi)",
+   "text": "Rango de frecuencias del wifi: 2,4 GHz (más alcance), 5 GHz y 6 GHz (más velocidad).",
+   "level": ""
+  },
+  {
+   "term": "Broadcast",
+   "text": "Mensaje enviado a todos los aparatos de la red a la vez. Es la última IP de la subred.",
+   "level": ""
+  },
+  {
+   "term": "Canal (wifi)",
+   "text": "Trozo de la banda que usa una red wifi. Si muchas redes usan el mismo, se estorban.",
+   "level": ""
+  },
+  {
+   "term": "Cortafuegos",
+   "text": "Programa o aparato que decide qué conexiones se dejan pasar y cuáles se bloquean.",
+   "level": ""
+  },
+  {
+   "term": "DHCP",
+   "text": "Servicio que reparte direcciones IP automáticamente. En casa lo hace el router.",
+   "level": ""
+  },
+  {
+   "term": "DNS",
+   "text": "Sistema que traduce nombres (wikipedia.org) a direcciones IP.",
+   "level": ""
+  },
+  {
+   "term": "dBm",
+   "text": "Unidad de potencia de la señal wifi. Cuanto más cerca de 0, mejor (-50 es muy buena).",
+   "level": ""
+  },
+  {
+   "term": "Firmware",
+   "text": "El programa interno de un aparato (router, cámara). Hay que actualizarlo como el móvil.",
+   "level": ""
+  },
+  {
+   "term": "Gateway",
+   "text": "Puerta de enlace: el aparato que saca tu tráfico fuera de la red local (el router).",
+   "level": ""
+  },
+  {
+   "term": "ICMP",
+   "text": "Protocolo de mensajes de control. El ping lo usa para preguntar «¿estás ahí?».",
+   "level": ""
+  },
+  {
+   "term": "IP",
+   "text": "Dirección de un aparato en la red. En IPv4 son cuatro números del 0 al 255.",
+   "level": ""
+  },
+  {
+   "term": "IPv6",
+   "text": "Versión nueva de las direcciones IP, de 128 bits, escritas en hexadecimal.",
+   "level": ""
+  },
+  {
+   "term": "Latencia",
+   "text": "Lo que tarda un mensaje en ir y volver. Se mide en milisegundos (ms); menos es mejor.",
+   "level": ""
+  },
+  {
+   "term": "MAC",
+   "text": "Dirección física de la tarjeta de red, de 6 bytes. Los 3 primeros dicen el fabricante.",
+   "level": ""
+  },
+  {
+   "term": "MAC privada",
+   "text": "MAC inventada que usan móviles y portátiles para que no los sigan de wifi en wifi.",
+   "level": ""
+  },
+  {
+   "term": "Máscara de subred",
+   "text": "Indica qué parte de la IP es la red y qué parte el aparato. /24 = 255.255.255.0.",
+   "level": ""
+  },
+  {
+   "term": "mDNS",
+   "text": "DNS sin servidor: los aparatos responden ellos mismos a su nombre (.local).",
+   "level": ""
+  },
+  {
+   "term": "NAT",
+   "text": "El router cambia tus IPs privadas por su IP pública para que todos salgáis a Internet.",
+   "level": ""
+  },
+  {
+   "term": "NetBIOS",
+   "text": "Sistema antiguo de Windows para dar nombre a los equipos en la red local.",
+   "level": ""
+  },
+  {
+   "term": "OUI",
+   "text": "Los 3 primeros bytes de una MAC: el código del fabricante asignado por el IEEE.",
+   "level": ""
+  },
+  {
+   "term": "Ping",
+   "text": "Herramienta que comprueba si un aparato responde y cuánto tarda.",
+   "level": ""
+  },
+  {
+   "term": "Puerto",
+   "text": "Número (0-65535) que identifica un servicio dentro de un aparato. La web usa el 443.",
+   "level": ""
+  },
+  {
+   "term": "Router",
+   "text": "Aparato que conecta tu red con Internet y suele dar el wifi, el DHCP y el NAT.",
+   "level": ""
+  },
+  {
+   "term": "SSID",
+   "text": "El nombre de tu red wifi.",
+   "level": ""
+  },
+  {
+   "term": "Subred",
+   "text": "Grupo de direcciones IP que se ven directamente entre sí, sin pasar por el router.",
+   "level": ""
+  },
+  {
+   "term": "Suplantación ARP",
+   "text": "Ataque en el que un aparato dice ser el router para espiar el tráfico.",
+   "level": ""
+  },
+  {
+   "term": "TTL",
+   "text": "Tiempo de vida: en el ping, cuántos saltos le quedan al paquete; en DNS, cuánto se guarda una respuesta.",
+   "level": ""
+  },
+  {
+   "term": "UPnP",
+   "text": "Sistema que deja a los aparatos abrir puertos del router solos. Cómodo pero arriesgado.",
+   "level": ""
+  },
+  {
+   "term": "VLAN",
+   "text": "Red virtual: divide un mismo switch o router en varias redes separadas.",
+   "level": ""
+  },
+  {
+   "term": "WPA2 / WPA3",
+   "text": "Sistemas de cifrado del wifi. WPA3 es el más seguro; WEP y WPA ya no sirven.",
+   "level": ""
+  },
+  {
+   "term": "WPS",
+   "text": "Botón para conectar sin contraseña. Tiene fallos conocidos: mejor desactivarlo.",
+   "level": ""
+  },
+  {
+   "term": "Wake-on-LAN",
+   "text": "Encender un ordenador a distancia enviándole un «paquete mágico» por la red.",
+   "level": ""
+  },
+  {
+   "term": "2FA",
+   "text": "Verificación en dos pasos: contraseña más un segundo factor (app, SMS, llave física).",
+   "level": "Básico"
+  },
+  {
+   "term": "Adware",
+   "text": "Programa que llena el equipo de publicidad no deseada.",
+   "level": "Básico"
+  },
+  {
+   "term": "APIPA",
+   "text": "IP 169.254.x.x que Windows se pone sola cuando no encuentra servidor DHCP.",
+   "level": "Básico"
+  },
+  {
+   "term": "Auto-MDIX",
+   "text": "Función de las tarjetas y switches que detecta si el cable es directo o cruzado y se adapta.",
+   "level": "Básico"
+  },
+  {
+   "term": "Copia diferencial",
+   "text": "Copia de lo cambiado desde la última copia completa.",
+   "level": "Básico"
+  },
+  {
+   "term": "Copia incremental",
+   "text": "Copia de lo cambiado desde la última copia de cualquier tipo.",
+   "level": "Básico"
+  },
+  {
+   "term": "Crimpadora",
+   "text": "Herramienta para fijar el conector RJ45 al cable de red.",
+   "level": "Básico"
+  },
+  {
+   "term": "Fibra óptica",
+   "text": "Cable que transmite luz; no sufre interferencias y llega muy lejos.",
+   "level": "Básico"
+  },
+  {
+   "term": "Hexadecimal",
+   "text": "Sistema de numeración en base 16 (0–9 y A–F). Se usa en MAC e IPv6.",
+   "level": "Básico"
+  },
+  {
+   "term": "Hub",
+   "text": "Concentrador antiguo que repite lo que recibe por todos sus puertos.",
+   "level": "Básico"
+  },
+  {
+   "term": "Latiguillo",
+   "text": "Cable corto de red, del panel de parcheo al switch o de la roseta al equipo.",
+   "level": "Básico"
+  },
+  {
+   "term": "NTFS (permisos)",
+   "text": "Permisos de archivos y carpetas en el disco de Windows.",
+   "level": "Básico"
+  },
+  {
+   "term": "ONT",
+   "text": "Aparato que convierte la fibra de la operadora en una conexión Ethernet.",
+   "level": "Básico"
+  },
+  {
+   "term": "Panel de parcheo",
+   "text": "Panel del armario donde terminan los cables que van a las rosetas.",
+   "level": "Básico"
+  },
+  {
+   "term": "Phishing",
+   "text": "Engaño que se hace pasar por una empresa o banco para robar datos.",
+   "level": "Básico"
+  },
+  {
+   "term": "Punto de acceso",
+   "text": "Aparato que da wifi y lo une a la red de cable.",
+   "level": "Básico"
+  },
+  {
+   "term": "Rack",
+   "text": "Armario normalizado de 19 pulgadas para equipos de red.",
+   "level": "Básico"
+  },
+  {
+   "term": "Ransomware",
+   "text": "Malware que cifra los archivos y pide un rescate.",
+   "level": "Básico"
+  },
+  {
+   "term": "RJ45",
+   "text": "Conector de 8 pines del cable de red de par trenzado.",
+   "level": "Básico"
+  },
+  {
+   "term": "Roseta",
+   "text": "Toma de red de la pared.",
+   "level": "Básico"
+  },
+  {
+   "term": "SAI",
+   "text": "Sistema de alimentación ininterrumpida: batería que aguanta un corte de luz.",
+   "level": "Básico"
+  },
+  {
+   "term": "SMB",
+   "text": "Protocolo de Windows para compartir carpetas e impresoras (puerto 445).",
+   "level": "Básico"
+  },
+  {
+   "term": "T568A / T568B",
+   "text": "Las dos normas de orden de colores del conector RJ45.",
+   "level": "Básico"
+  },
+  {
+   "term": "Troyano",
+   "text": "Programa que parece útil pero abre una puerta trasera.",
+   "level": "Básico"
+  },
+  {
+   "term": "UTP",
+   "text": "Par trenzado sin apantallar, el cable de red más común.",
+   "level": "Básico"
+  },
+  {
+   "term": "ACL",
+   "text": "Lista de control de acceso: reglas de permitir/denegar en un router o cortafuegos.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "AXFR",
+   "text": "Transferencia completa de una zona DNS del servidor primario al secundario.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "BGP",
+   "text": "Protocolo de enrutamiento entre sistemas autónomos (operadoras). Es el que mantiene Internet unida.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "BPDU",
+   "text": "Mensaje que se intercambian los switches en STP.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "CIDR",
+   "text": "Notación /n para indicar el prefijo de red, sin clases (A, B, C).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "CGNAT",
+   "text": "NAT de la operadora: varios clientes comparten una IP pública. Rango 100.64.0.0/10.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "DMZ",
+   "text": "Red aislada para los servidores que se publican a Internet.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "DNSSEC",
+   "text": "Extensiones que firman las respuestas DNS para que no se puedan falsificar.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "DORA",
+   "text": "Discover, Offer, Request, Ack: los cuatro mensajes con los que DHCP da una IP.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "EUI-64",
+   "text": "Forma de generar la parte de equipo de una IPv6 a partir de la MAC.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "HSRP / VRRP",
+   "text": "Protocolos para que dos routers compartan una puerta de enlace virtual.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "LACP",
+   "text": "Protocolo para agrupar varios enlaces físicos en uno lógico (802.3ad).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "MIB",
+   "text": "Base de datos jerárquica de lo que se puede consultar por SNMP (OID).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "MTU",
+   "text": "Tamaño máximo de datos por trama o paquete. En Ethernet, 1500 bytes.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "OSPF",
+   "text": "Protocolo de enrutamiento de estado de enlace; métrica basada en el coste.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "PAT",
+   "text": "NAT con sobrecarga: muchas IP privadas salen por una pública usando puertos distintos.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "RADIUS",
+   "text": "Servidor de autenticación centralizada (wifi empresarial, VPN, 802.1X).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "RIP",
+   "text": "Protocolo de enrutamiento por vector distancia; métrica = saltos (máximo 15).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "SLAAC",
+   "text": "Autoconfiguración de IPv6 a partir de los anuncios del router.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "SNMP",
+   "text": "Protocolo para monitorizar equipos de red (UDP 161 y 162).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "SOA",
+   "text": "Registro DNS con los datos principales de una zona y su número de serie.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "STP",
+   "text": "Protocolo que evita bucles en redes de switches bloqueando enlaces redundantes.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "Syslog",
+   "text": "Protocolo para enviar registros a un servidor central (UDP 514).",
+   "level": "Avanzado"
+  },
+  {
+   "term": "Troncal (trunk)",
+   "text": "Enlace entre switches que lleva varias VLAN etiquetadas con 802.1Q.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "VLSM",
+   "text": "Subredes de distinto tamaño dentro de la misma red, según lo que necesita cada una.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "Wildcard",
+   "text": "Máscara inversa (0.0.0.255 para un /24). Se usa en ACL y OSPF.",
+   "level": "Avanzado"
+  },
+  {
+   "term": "802.1X",
+   "text": "Control de acceso por puerto: hay que autenticarse antes de usar la red.",
+   "level": "Avanzado"
+  }
+ ],
+ "commands": [
+  [
+   "Ver IP y máscara",
+   "ipconfig /all",
+   "ip addr",
+   "show ip interface brief"
+  ],
+  [
+   "Ver tabla de rutas",
+   "route print",
+   "ip route",
+   "show ip route"
+  ],
+  [
+   "Añadir ruta estática",
+   "route add 10.0.0.0 mask 255.0.0.0 192.168.1.254",
+   "ip route add 10.0.0.0/8 via 192.168.1.254",
+   "ip route 10.0.0.0 255.0.0.0 192.168.1.254"
+  ],
+  [
+   "Tabla ARP / vecinos",
+   "arp -a",
+   "ip neigh",
+   "show arp"
+  ],
+  [
+   "Tabla MAC del switch",
+   "—",
+   "bridge fdb show",
+   "show mac address-table"
+  ],
+  [
+   "Probar conectividad",
+   "ping 8.8.8.8",
+   "ping -c 4 8.8.8.8",
+   "ping 8.8.8.8"
+  ],
+  [
+   "Ruta hasta un destino",
+   "tracert 8.8.8.8",
+   "traceroute 8.8.8.8",
+   "traceroute 8.8.8.8"
+  ],
+  [
+   "Probar un puerto TCP",
+   "Test-NetConnection host -Port 443",
+   "nc -zv host 443",
+   "telnet host 443"
+  ],
+  [
+   "Consultar DNS",
+   "nslookup -type=mx dominio",
+   "dig mx dominio",
+   "—"
+  ],
+  [
+   "Vaciar caché DNS",
+   "ipconfig /flushdns",
+   "resolvectl flush-caches",
+   "clear host *"
+  ],
+  [
+   "Renovar IP (DHCP)",
+   "ipconfig /release · ipconfig /renew",
+   "dhclient -r · dhclient",
+   "—"
+  ],
+  [
+   "Conexiones y puertos en escucha",
+   "netstat -ano",
+   "ss -tulpn",
+   "show control-plane host open-ports"
+  ],
+  [
+   "Ver VLAN",
+   "—",
+   "ip -d link show",
+   "show vlan brief"
+  ],
+  [
+   "Configurar puerto troncal",
+   "—",
+   "—",
+   "switchport mode trunk"
+  ],
+  [
+   "Ver estado de STP",
+   "—",
+   "bridge link",
+   "show spanning-tree"
+  ],
+  [
+   "Cortafuegos: ver reglas",
+   "netsh advfirewall firewall show rule name=all",
+   "nft list ruleset",
+   "show access-lists"
+  ],
+  [
+   "Capturar tráfico",
+   "pktmon start --capture",
+   "tcpdump -i eth0",
+   "monitor capture"
+  ],
+  [
+   "Ver interfaces wifi",
+   "netsh wlan show interfaces",
+   "iw dev",
+   "—"
+  ],
+  [
+   "Guardar configuración",
+   "—",
+   "—",
+   "copy running-config startup-config"
+  ],
+  [
+   "Registros del sistema",
+   "Get-WinEvent -LogName System",
+   "journalctl -xe",
+   "show logging"
+  ]
+ ],
+ "topics": [
+  {
+   "id": "fundamentos",
+   "icon": "🌐",
+   "name": "Fundamentos de redes",
+   "summary": "Qué es una red, cómo viaja la información y qué aparatos la forman.",
+   "lessons": [
+    "Qué es una red: tipos y topologías",
+    "Medios de transmisión: cobre, fibra y radio",
+    "Dispositivos de red",
+    "Modelos OSI y TCP/IP: encapsulación"
+   ],
+   "modules": [
+    "RL",
+    "PAR"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "cableado",
+   "icon": "🔌",
+   "name": "Cableado y conexión",
+   "summary": "Cable de red, normas de conexión y cómo dejar lista la red de un equipo.",
+   "lessons": [
+    "Cable de red: normas T568A y T568B",
+    "Cableado estructurado",
+    "Configurar la red en Windows y Linux"
+   ],
+   "modules": [
+    "RL"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "ip",
+   "icon": "🔢",
+   "name": "Direccionamiento IP y subredes",
+   "summary": "De binario a IPv6: direcciones, máscaras, subredes, VLSM y NAT.",
+   "lessons": [
+    "Binario, decimal y hexadecimal",
+    "Direcciones IPv4: clases, privadas y máscara",
+    "Subnetting con tu propia red",
+    "VLSM y sumarización de rutas",
+    "IPv6 para administradores",
+    "NAT, PAT y proxy"
+   ],
+   "modules": [
+    "RL",
+    "PAR",
+    "SRI"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "conmutacion",
+   "icon": "🔀",
+   "name": "Conmutación y enrutamiento",
+   "summary": "Switches, VLAN, árbol de expansión, rutas y la capa de transporte.",
+   "lessons": [
+    "Ethernet y switching",
+    "VLAN, enlaces troncales y enrutamiento entre VLAN",
+    "STP: evitar bucles en la red",
+    "Enrutamiento: tabla de rutas y protocolos",
+    "TCP y UDP: la capa de transporte"
+   ],
+   "modules": [
+    "PAR"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "servicios",
+   "icon": "🧩",
+   "name": "Servicios de red",
+   "summary": "DHCP, DNS, web, correo, compartición y acceso remoto, de casa al servidor.",
+   "lessons": [
+    "Servicios de red y puertos",
+    "DHCP en el router de casa u oficina",
+    "DNS para el día a día",
+    "Compartir carpetas e impresoras",
+    "Servidor web y FTP básicos",
+    "Acceso remoto",
+    "Configurar el correo en un cliente",
+    "DHCP a fondo: DORA, reservas y relay",
+    "DNS a fondo: zonas y registros",
+    "Servicios web: HTTP, HTTPS y servidores",
+    "Correo electrónico: SMTP, IMAP, POP3",
+    "Acceso remoto y transferencia de ficheros"
+   ],
+   "modules": [
+    "SR",
+    "SRI"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "wifi",
+   "icon": "📶",
+   "name": "Redes wifi",
+   "summary": "Bandas, canales, seguridad y cómo montar y afinar una red inalámbrica.",
+   "lessons": [
+    "Montar una red wifi",
+    "Wifi profesional: estándares y seguridad"
+   ],
+   "modules": [
+    "RL",
+    "PAR"
+   ],
+   "needs_lab": false
+  },
+  {
+   "id": "seguridad",
+   "icon": "🛡",
+   "name": "Seguridad y mantenimiento",
+   "summary": "Proteger la red, hacer copias, monitorizar y diagnosticar averías.",
+   "lessons": [
+    "Conceptos de seguridad informática",
+    "Contraseñas y autenticación",
+    "Malware, phishing e ingeniería social",
+    "Copias de seguridad",
+    "Cortafuegos personal y actualizaciones",
+    "Seguridad física: SAI, discos y acceso",
+    "Legislación: datos personales y delitos informáticos",
+    "Cortafuegos: filtrado con estado",
+    "VPN: túneles cifrados",
+    "Alta disponibilidad y redundancia",
+    "Monitorización: SNMP, syslog y alertas",
+    "Ataques de red de capa 2 y cómo se paran",
+    "Auditoría, bastionado y legalidad",
+    "Diagnosticar fallos de red paso a paso"
+   ],
+   "modules": [
+    "SI",
+    "SAD"
+   ],
+   "needs_lab": true
+  }
+ ],
+ "kinds": {
+  "dec_bin": "Decimal a binario",
+  "bin_dec": "Binario a decimal",
+  "hex_dec": "Hexadecimal a decimal",
+  "dec_hex": "Decimal a hexadecimal",
+  "clase": "Clase de una IP",
+  "privada": "¿Privada o pública?",
+  "mascara_def": "Máscara por defecto",
+  "misma_red24": "¿Misma red? (/24)",
+  "hosts_simple": "Equipos de una red",
+  "t568b": "Colores T568B",
+  "t568a": "Colores T568A",
+  "puerto": "Puerto de un servicio",
+  "velocidad": "Tiempo de descarga",
+  "unidades": "Mbps a MB/s",
+  "red": "Dirección de red",
+  "broadcast": "Broadcast",
+  "primero": "Primer equipo",
+  "ultimo": "Último equipo",
+  "hosts": "Equipos utilizables",
+  "mascara": "Máscara decimal",
+  "wildcard": "Wildcard",
+  "prefijo": "Prefijo para N equipos",
+  "subred_n": "Subred número N",
+  "misma_red": "¿Misma subred?",
+  "tipo": "Tipo de dirección",
+  "vlsm": "VLSM",
+  "v6_comprimir": "IPv6: comprimir",
+  "v6_expandir": "IPv6: expandir",
+  "v6_eui64": "IPv6: EUI-64"
+ },
+ "exercise_sets": {
+  "SMR": [
+   {
+    "name": "Todo SMR",
+    "kinds": [
+     "dec_bin",
+     "bin_dec",
+     "hex_dec",
+     "dec_hex",
+     "clase",
+     "privada",
+     "mascara_def",
+     "misma_red24",
+     "hosts_simple",
+     "t568b",
+     "t568a",
+     "puerto",
+     "velocidad",
+     "unidades"
+    ]
+   },
+   {
+    "name": "RL · Sistemas de numeración (binario y hexadecimal)",
+    "kinds": [
+     "dec_bin",
+     "bin_dec",
+     "hex_dec",
+     "dec_hex"
+    ]
+   },
+   {
+    "name": "RL · Direccionamiento IPv4 básico",
+    "kinds": [
+     "clase",
+     "privada",
+     "mascara_def",
+     "misma_red24",
+     "hosts_simple"
+    ]
+   },
+   {
+    "name": "RL · Cableado: normas T568A y T568B",
+    "kinds": [
+     "t568b",
+     "t568a"
+    ]
+   },
+   {
+    "name": "SR · Servicios y puertos",
+    "kinds": [
+     "puerto"
+    ]
+   },
+   {
+    "name": "RL · Velocidad y unidades",
+    "kinds": [
+     "velocidad",
+     "unidades"
+    ]
+   }
+  ],
+  "ASIR": [
+   {
+    "name": "Todo ASIR (IPv4, VLSM e IPv6)",
+    "kinds": [
+     "red",
+     "broadcast",
+     "primero",
+     "ultimo",
+     "hosts",
+     "mascara",
+     "wildcard",
+     "prefijo",
+     "subred_n",
+     "misma_red",
+     "tipo",
+     "vlsm",
+     "v6_comprimir",
+     "v6_expandir",
+     "v6_eui64"
+    ]
+   },
+   {
+    "name": "PAR · IPv4: red, broadcast, rango, equipos",
+    "kinds": [
+     "red",
+     "broadcast",
+     "primero",
+     "ultimo",
+     "hosts",
+     "mascara"
+    ]
+   },
+   {
+    "name": "PAR · Subnetting y VLSM",
+    "kinds": [
+     "prefijo",
+     "subred_n",
+     "misma_red",
+     "wildcard",
+     "vlsm"
+    ]
+   },
+   {
+    "name": "PAR · Tipos de dirección",
+    "kinds": [
+     "tipo"
+    ]
+   },
+   {
+    "name": "PAR · IPv6",
+    "kinds": [
+     "v6_comprimir",
+     "v6_expandir",
+     "v6_eui64"
+    ]
+   }
+  ]
+ }
+}

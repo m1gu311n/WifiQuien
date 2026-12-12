@@ -6,6 +6,7 @@
 mod background;
 mod conn;
 mod guard;
+mod learn;
 mod wifi;
 
 use std::sync::Mutex;
@@ -28,6 +29,8 @@ pub(crate) struct AppState {
     conn: Mutex<Option<ConnState>>,
     traffic: Mutex<conn::TrafficState>,
     audit: Mutex<Option<guard::AuditBundle>>,
+    /// Modo laboratorio: red simulada en una base de datos aparte.
+    lab: Mutex<bool>,
 }
 
 pub(crate) type CmdResult<T> = Result<T, String>;
@@ -40,9 +43,13 @@ pub(crate) fn err(e: impl std::fmt::Display) -> String {
 pub(crate) fn network(state: &AppState) -> CmdResult<String> {
     let mut local = state.local.lock().unwrap();
     if local.is_none() {
-        *local = Some(net::detect()?);
+        *local = Some(if *state.lab.lock().unwrap() { learn_lab_network() } else { net::detect()? });
     }
     Ok(local.as_ref().unwrap().network.to_string())
+}
+
+fn learn_lab_network() -> LocalNetwork {
+    wifiquien_core::learn::lab::local_network()
 }
 
 /// IP del router: la del último escaneo o, si aún no hay, la puerta de enlace del sistema.
@@ -101,7 +108,7 @@ struct Progress {
 
 #[tauri::command]
 fn network_info(state: State<AppState>) -> CmdResult<NetworkInfo> {
-    let local = net::detect()?;
+    let local = if *state.lab.lock().unwrap() { learn_lab_network() } else { net::detect()? };
     let info = NetworkInfo { ip: local.ip.clone(), network: local.network.to_string(), interface: local.interface.clone() };
     *state.local.lock().unwrap() = Some(local);
     Ok(info)
@@ -110,12 +117,17 @@ fn network_info(state: State<AppState>) -> CmdResult<NetworkInfo> {
 /// Escanea, guarda y genera las alertas. Lo usan el botón y la vigilancia automática.
 pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSummary> {
     let state = app.state::<AppState>();
-    let local = net::detect()?;
-    let emitter = app.clone();
-    let progress = move |done: usize, total: usize| {
-        let _ = emitter.emit("scan-progress", Progress { done, total });
+    let (local, found) = if *state.lab.lock().unwrap() {
+        learn::lab_scan(&state)?
+    } else {
+        let local = net::detect()?;
+        let emitter = app.clone();
+        let progress = move |done: usize, total: usize| {
+            let _ = emitter.emit("scan-progress", Progress { done, total });
+        };
+        let found = scanner::scan(&local, if show_progress { Some(&progress) } else { None });
+        (local, found)
     };
-    let found = scanner::scan(&local, if show_progress { Some(&progress) } else { None });
     let network = local.network.to_string();
     *state.local.lock().unwrap() = Some(local);
     let started = wifiquien_core::util::now_iso();
@@ -236,6 +248,8 @@ fn app_version() -> &'static str {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             if let Ok(dir) = app.path().resource_dir() {
                 oui::set_bundled_file(dir.join("data").join("oui.csv"));
@@ -247,6 +261,7 @@ pub fn run() {
                 conn: Mutex::new(None),
                 traffic: Mutex::new(conn::TrafficState::default()),
                 audit: Mutex::new(None),
+                lab: Mutex::new(false),
             });
             background::start(app.handle().clone());
             Ok(())
@@ -301,6 +316,37 @@ pub fn run() {
             guard::review_anomaly,
             guard::guard_settings,
             guard::set_guard_settings,
+            learn::learn_overview,
+            learn::learn_cards,
+            learn::learn_lessons,
+            learn::learn_progress,
+            learn::learn_topic_quiz,
+            learn::learn_topic_result,
+            learn::learn_reset_progress,
+            learn::learn_cert_name,
+            learn::learn_save_certificate,
+            learn::learn_quiz,
+            learn::learn_cases,
+            learn::learn_glossary,
+            learn::learn_commands,
+            learn::learn_exam,
+            learn::learn_grade_exam,
+            learn::practice_steps,
+            learn::practice_grade,
+            learn::save_worksheet,
+            learn::export_for_teacher,
+            learn::teacher_import,
+            learn::teacher_export_csv,
+            learn::calc_ipv4,
+            learn::calc_split,
+            learn::calc_vlsm,
+            learn::calc_ipv6,
+            learn::my_network_facts,
+            learn::pcap_open,
+            learn::lab_state,
+            learn::lab_enter,
+            learn::lab_exit,
+            learn::lab_reset,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar WifiQuién");

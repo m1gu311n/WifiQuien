@@ -40,6 +40,10 @@ pub fn start(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(60));
             let state = app.state::<AppState>();
+            // en el laboratorio no se vigila nada: la red es inventada
+            if *state.lab.lock().unwrap() {
+                continue;
+            }
 
             if setting(&state, "monitor", "0") == "1" {
                 if let Ok((s, notice)) = conn::check_and_record(&state) {

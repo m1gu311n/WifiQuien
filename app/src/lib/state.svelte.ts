@@ -1,5 +1,6 @@
 // Estado global de la interfaz: red, aparatos y escaneo en curso.
 import { api, errorText, onScanProgress, type Device, type NetworkInfo } from './api'
+import { learn } from './learn'
 
 class AppState {
   network = $state<NetworkInfo | null>(null)
@@ -10,12 +11,15 @@ class AppState {
   error = $state<string | null>(null)
   page = $state('home')
   tab = $state<string | null>(null)
+  /** Modo laboratorio: red simulada en una base de datos aparte. */
+  lab = $state(false)
 
   online = $derived(this.devices.filter((d) => d.online))
   unknown = $derived(this.devices.filter((d) => d.online && !d.known && !d.is_self && !d.is_gateway))
 
   async init() {
     await onScanProgress((done, total) => (this.progress = { done, total }))
+    this.lab = (await learn.labState()).on
     try {
       this.network = await api.networkInfo()
       this.devices = await api.devices()
@@ -51,6 +55,25 @@ class AppState {
     } catch (e) {
       this.error = errorText(e)
     }
+  }
+
+  /** Cambia entre la red real y la del laboratorio y escanea la que toque. */
+  private async switchLab(action: () => Promise<void>, on: boolean) {
+    if (this.scanning) return
+    await action()
+    this.lab = on
+    this.devices = []
+    this.network = null
+    await this.scan()
+  }
+  enterLab() {
+    return this.switchLab(learn.labEnter, true)
+  }
+  exitLab() {
+    return this.switchLab(learn.labExit, false)
+  }
+  resetLab() {
+    return this.switchLab(learn.labReset, true)
   }
 
   go(page: string, tab: string | null = null) {

@@ -8,6 +8,7 @@
   import History from './pages/History.svelte'
   import Home from './pages/Home.svelte'
   import Pending from './pages/Pending.svelte'
+  import Learn from './pages/learn/Learn.svelte'
   import Performance from './pages/conn/Performance.svelte'
   import Speed from './pages/conn/Speed.svelte'
   import Traffic from './pages/conn/Traffic.svelte'
@@ -36,6 +37,13 @@
   <Sidebar {version} />
 
   <main class="flex min-w-0 flex-1 flex-col">
+    {#if app.lab}
+      <div class="flex items-center gap-3 bg-warn-soft px-8 py-2 text-[12.5px] text-warn">
+        <span class="flex-1">🧪 <b>Modo laboratorio:</b> estás viendo una red inventada, no la tuya.</span>
+        <button type="button" class="underline hover:text-text" onclick={() => app.go('learn', 'lab')}>Ver el guion</button>
+        <button type="button" class="underline hover:text-text" disabled={app.scanning} onclick={() => app.exitLab()}>Volver a mi red real</button>
+      </div>
+    {/if}
     {#if item?.tabs}
       <div class="flex gap-1 border-b border-line px-8 pt-4">
         {#each item.tabs as t (t.id)}
@@ -51,7 +59,9 @@
     {/if}
 
     <div class="min-h-0 flex-1 overflow-y-auto px-8 py-6">
-      {#if app.page === 'home' && tab === 'home'}
+      {#if app.page === 'learn' && tab}
+        <Learn {tab} />
+      {:else if app.page === 'home' && tab === 'home'}
         <Home />
       {:else if app.page === 'devices' && tab === 'list'}
         <Devices />

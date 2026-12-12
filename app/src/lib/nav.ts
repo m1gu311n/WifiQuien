@@ -13,7 +13,24 @@ export interface NavSection {
 }
 
 export const NAV: NavSection[] = [
-  { title: 'Aprendizaje', items: [{ id: 'learn', icon: 'learn', label: 'Aprender' }] },
+  {
+    title: 'Aprendizaje',
+    items: [
+      {
+        id: 'learn',
+        icon: 'learn',
+        label: 'Aprender',
+        ready: true,
+        tabs: [
+          { id: 'path', label: 'Ruta de aprendizaje' },
+          { id: 'study', label: 'Estudiar' },
+          { id: 'train', label: 'Ejercitarse' },
+          { id: 'lab', label: 'Laboratorio' },
+          { id: 'teacher', label: 'Modo profesor' },
+        ],
+      },
+    ],
+  },
   {
     title: 'Mi red',
     items: [

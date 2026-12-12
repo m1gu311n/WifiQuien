@@ -37,3 +37,19 @@ input, textarea, select { user-select: text; }
 ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 8px; border: 2px solid var(--color-bg); }
 ::-webkit-scrollbar-track { background: transparent; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Texto de las fichas de Aprender (HTML del temario) */
+.lesson { font-size: 13.5px; line-height: 1.65; user-select: text; }
+.lesson h2 { color: var(--color-accent); font-size: 17px; font-weight: 600; margin: 22px 0 6px; }
+.lesson h2:first-child { margin-top: 0; }
+.lesson p { margin: 8px 0; }
+.lesson ul, .lesson ol { margin: 8px 0; padding-left: 22px; }
+.lesson ul { list-style: disc; }
+.lesson ol { list-style: decimal; }
+.lesson li { margin: 3px 0; }
+.lesson code, .lesson pre { background: var(--color-surface-2); border: 1px solid var(--color-line); border-radius: 4px; padding: 1px 5px; font-family: Consolas, monospace; font-size: 12.5px; }
+.lesson pre { padding: 8px 10px; white-space: pre-wrap; }
+.lesson table { border-collapse: collapse; margin: 10px 0; font-size: 12.5px; width: 100%; }
+.lesson th, .lesson td { border: 1px solid var(--color-border); padding: 5px 8px; text-align: left; vertical-align: top; }
+.lesson th { background: var(--color-surface-2); color: var(--color-muted); font-weight: 600; }
+.lesson b { color: var(--color-text); font-weight: 600; }

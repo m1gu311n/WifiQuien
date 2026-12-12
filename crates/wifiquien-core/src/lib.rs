@@ -14,6 +14,7 @@ pub mod dns_check;
 pub mod dns_bench;
 pub mod host_security;
 pub mod intrusion;
+pub mod learn;
 pub mod linequality;
 pub mod monitor;
 pub mod names;

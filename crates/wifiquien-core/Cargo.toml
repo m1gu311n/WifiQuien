@@ -19,3 +19,4 @@ rand = "0.9"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 sysinfo = { version = "0.37", default-features = false, features = ["network"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+sha2 = "0.10"
