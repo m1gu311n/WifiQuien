@@ -5,6 +5,7 @@
 
 mod background;
 mod conn;
+mod devices;
 mod guard;
 mod learn;
 mod wifi;
@@ -31,6 +32,8 @@ pub(crate) struct AppState {
     audit: Mutex<Option<guard::AuditBundle>>,
     /// Modo laboratorio: red simulada en una base de datos aparte.
     lab: Mutex<bool>,
+    /// Vecinos IPv6 del último escaneo real.
+    ipv6: Mutex<Option<wifiquien_core::ipv6::Ipv6Info>>,
 }
 
 pub(crate) type CmdResult<T> = Result<T, String>;
@@ -66,7 +69,7 @@ struct NetworkInfo {
 }
 
 #[derive(Serialize)]
-struct DeviceView {
+pub(crate) struct DeviceView {
     #[serde(flatten)]
     device: StoredDevice,
     name: String,
@@ -126,15 +129,24 @@ pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSum
             let _ = emitter.emit("scan-progress", Progress { done, total });
         };
         let found = scanner::scan(&local, if show_progress { Some(&progress) } else { None });
+        devices::refresh_ipv6(&state);
         (local, found)
     };
     let network = local.network.to_string();
     *state.local.lock().unwrap() = Some(local);
     let started = wifiquien_core::util::now_iso();
     let mut store = state.store.lock().unwrap();
+    let before: std::collections::HashMap<String, bool> = store
+        .presence(&network)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| (p.device.key.clone(), p.at_home))
+        .collect();
     let stored = store.record_scan(&network, &found).map_err(err)?;
     let alerts = guard::after_scan(&store, &network, &stored, &started);
+    let arrivals = devices::presence_changes(&store, &network, &before);
     drop(store);
+    devices::notify_presence(app, &arrivals);
     if !alerts.is_empty() {
         let _ = app.emit("alerts-new", &alerts);
         notify_alerts(app, &alerts);
@@ -262,11 +274,36 @@ pub fn run() {
                 traffic: Mutex::new(conn::TrafficState::default()),
                 audit: Mutex::new(None),
                 lab: Mutex::new(false),
+                ipv6: Mutex::new(None),
             });
             background::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            devices::device_full,
+            devices::device_update,
+            devices::wake_device,
+            devices::diag_ping,
+            devices::diag_stats,
+            devices::diag_trace,
+            devices::diag_resolve,
+            devices::diag_reverse,
+            devices::diag_tcp,
+            devices::diag_availability,
+            devices::device_intel,
+            devices::presence,
+            devices::people,
+            devices::all_devices,
+            devices::scan_list,
+            devices::scan_diff,
+            devices::overview,
+            devices::ipv6_summary,
+            devices::explain_ports,
+            devices::history_events,
+            devices::export_events_csv,
+            devices::export_devices_csv,
+            devices::reservations,
+            devices::open_saved,
             network_info,
             scan,
             devices,

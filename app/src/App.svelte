@@ -5,8 +5,14 @@
   import Sidebar from './lib/Sidebar.svelte'
   import { app } from './lib/state.svelte'
   import Devices from './pages/Devices.svelte'
+  import DeviceDialog from './pages/device/DeviceDialog.svelte'
   import History from './pages/History.svelte'
   import Home from './pages/Home.svelte'
+  import Intel from './pages/Intel.svelte'
+  import NetMap from './pages/NetMap.svelte'
+  import Overview from './pages/Overview.svelte'
+  import People from './pages/People.svelte'
+  import Presence from './pages/Presence.svelte'
   import Pending from './pages/Pending.svelte'
   import Learn from './pages/learn/Learn.svelte'
   import Performance from './pages/conn/Performance.svelte'
@@ -65,6 +71,16 @@
         <Home />
       {:else if app.page === 'devices' && tab === 'list'}
         <Devices />
+      {:else if app.page === 'home' && tab === 'overview'}
+        <Overview />
+      {:else if app.page === 'devices' && tab === 'map'}
+        <NetMap />
+      {:else if app.page === 'devices' && tab === 'intel'}
+        <Intel />
+      {:else if app.page === 'devices' && tab === 'people'}
+        <People />
+      {:else if app.page === 'devices' && tab === 'presence'}
+        <Presence />
       {:else if app.page === 'devices' && tab === 'history'}
         <History />
       {:else if app.page === 'connection' && tab === 'speed'}
@@ -93,3 +109,10 @@
     </div>
   </main>
 </div>
+
+{#if app.deviceKey}
+  {#key `${app.deviceKey}|${app.deviceTab}`}
+    <DeviceDialog key={app.deviceKey} />
+  {/key}
+{/if}
+

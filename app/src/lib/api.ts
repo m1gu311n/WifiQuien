@@ -23,12 +23,15 @@ export interface Device {
   trust: string | null
   owner: string | null
   critical: boolean
+  watch: boolean
   is_new: boolean
   online: boolean
   // calculados en Rust
   name: string
   type_id: string
   type_label: string
+  user_type: string | null
+  auto_type: string | null
   icon: string
   private_mac: boolean
   seen_ago: string
@@ -75,6 +78,9 @@ export const api = {
   scan: () => invoke<ScanSummary>('scan'),
   devices: () => invoke<Device[]>('devices'),
   events: (limit = 200) => invoke<HistoryEvent[]>('events', { limit }),
+  historyEvents: (since: string | null, until: string | null, kind: string | null, text: string) =>
+    invoke<HistoryEvent[]>('history_events', { since, until, kind, text }),
+  exportEventsCsv: (events: HistoryEvent[], path: string) => invoke<number>('export_events_csv', { events, path }),
   rename: (key: string, alias: string) => invoke<boolean>('rename_device', { key, alias }),
   setKnown: (key: string, known: boolean) => invoke<boolean>('set_known', { key, known }),
   setType: (key: string, typeId: string | null) => invoke<boolean>('set_type', { key, typeId }),

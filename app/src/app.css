@@ -23,6 +23,7 @@
   --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
 
+html { color-scheme: dark; }
 html, body, #app { height: 100%; }
 body {
   margin: 0;

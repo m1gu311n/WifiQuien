@@ -43,6 +43,9 @@ pub(crate) fn learn_context(state: &AppState) -> LearnContext {
     let lab_on = *state.lab.lock().unwrap();
     let (dns_servers, wifi_band, wifi_channel) = if lab_on { (vec![lab::GATEWAY_IP.into()], None, None) } else { system_facts() };
     let mut ctx = LearnContext { dns_servers, wifi_band, wifi_channel, ..Default::default() };
+    if !lab_on {
+        ctx.ipv6_own = crate::devices::own_ipv6(state);
+    }
     let Ok(net) = network(state) else { return ctx };
     if let Some(local) = state.local.lock().unwrap().as_ref() {
         ctx.network = Some(local.network.to_string());

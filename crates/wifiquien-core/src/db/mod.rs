@@ -19,9 +19,11 @@ use crate::util::now_iso;
 mod connection;
 mod history;
 mod metrics;
+mod people;
 pub use connection::*;
 pub use history::*;
 pub use metrics::*;
+pub use people::*;
 
 pub const SCHEMA_VERSION: i32 = 7;
 
@@ -247,7 +249,7 @@ impl StoredDevice {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Event {
     pub at: String,
     pub kind: String,

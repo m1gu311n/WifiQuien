@@ -13,6 +13,11 @@ class AppState {
   tab = $state<string | null>(null)
   /** Modo laboratorio: red simulada en una base de datos aparte. */
   lab = $state(false)
+  /** Ficha de aparato abierta (se puede abrir desde cualquier página). */
+  deviceKey = $state<string | null>(null)
+  deviceTab = $state<string | null>(null)
+  /** Aparato que se quiere bloquear al llegar a Control de acceso. */
+  pendingBlock = $state<string | null>(null)
 
   online = $derived(this.devices.filter((d) => d.online))
   unknown = $derived(this.devices.filter((d) => d.online && !d.known && !d.is_self && !d.is_gateway))
@@ -74,6 +79,14 @@ class AppState {
   }
   resetLab() {
     return this.switchLab(learn.labReset, true)
+  }
+
+  openDevice(key: string, tab: string | null = null) {
+    this.deviceTab = tab
+    this.deviceKey = key
+  }
+  closeDevice() {
+    this.deviceKey = null
   }
 
   go(page: string, tab: string | null = null) {

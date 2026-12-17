@@ -25,6 +25,18 @@ pub struct Ipv4Net {
 }
 
 impl Ipv4Net {
+    /// Lee «a.b.c.d/n» (o una IP sola, como /32), sin exigir que los bits de host sean cero.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (ip, prefix) = match text.trim().split_once('/') {
+            Some((ip, p)) => (ip, p.parse().ok()?),
+            None => (text.trim(), 32),
+        };
+        if prefix > 32 {
+            return None;
+        }
+        Some(Self::new(ip.parse().ok()?, prefix))
+    }
+
     /// Como `ipaddress.IPv4Network(..., strict=False)`: pone a cero los bits de host.
     pub fn new(ip: Ipv4Addr, prefix: u8) -> Self {
         let mask = Self::mask_bits(prefix);

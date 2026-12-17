@@ -1,7 +1,6 @@
 // Aprender: tipos y llamadas a los comandos de Rust.
 import { invoke } from '@tauri-apps/api/core'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
-import { openPath } from '@tauri-apps/plugin-opener'
 
 export interface Module { code: string; name: string; level: string }
 export interface Topic { id: string; icon: string; name: string; summary: string; lessons: string[]; modules: string[]; needs_lab: boolean }
@@ -98,7 +97,7 @@ export async function askOpen(label: string, ext: string[], multiple = false): P
 }
 
 export async function openFile(path: string) {
-  await openPath(path)
+  await invoke<void>('open_saved', { path })
 }
 
 /** Nombre seguro para un archivo («Ana Pérez» → «Ana Pérez», sin símbolos raros). */

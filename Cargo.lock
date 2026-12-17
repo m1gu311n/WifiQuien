@@ -4726,6 +4726,7 @@ dependencies = [
 name = "wifiquien"
 version = "0.9.3"
 dependencies = [
+ "csv",
  "serde",
  "serde_json",
  "tauri",
