@@ -23,9 +23,9 @@
   const blockable = $derived(!!device.mac && !device.is_self && !device.is_gateway)
 
   function block() {
+    app.pendingBlock = device.key
     app.closeDevice()
     app.go('control', 'access')
-    app.pendingBlock = device.key
   }
 </script>
 

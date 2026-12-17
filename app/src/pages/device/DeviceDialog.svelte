@@ -5,6 +5,7 @@
   import Icon from '../../lib/Icon.svelte'
   import { app } from '../../lib/state.svelte'
   import Tabs from '../../lib/ui/Tabs.svelte'
+  import Control from './Control.svelte'
   import Actions from './Actions.svelte'
   import Diagnostics from './Diagnostics.svelte'
   import DevHistory from './DevHistory.svelte'
@@ -21,6 +22,7 @@
     { id: 'ports', label: 'Puertos' },
     { id: 'history', label: 'Historial' },
     { id: 'diag', label: 'Diagnóstico' },
+    { id: 'control', label: 'Control' },
     { id: 'actions', label: 'Acciones' },
   ]
 
@@ -93,6 +95,8 @@
           <DevHistory {full} />
         {:else if tab === 'diag'}
           <Diagnostics device={full.device} />
+        {:else if tab === 'control'}
+          <Control device={full.device} />
         {:else}
           <Actions device={full.device} />
         {/if}

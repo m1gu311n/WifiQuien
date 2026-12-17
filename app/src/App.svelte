@@ -23,6 +23,12 @@
   import Audit from './pages/guard/Audit.svelte'
   import Intrusion from './pages/guard/Intrusion.svelte'
   import Security from './pages/guard/Security.svelte'
+  import Access from './pages/control/Access.svelte'
+  import Rules from './pages/control/Rules.svelte'
+  import Schedules from './pages/control/Schedules.svelte'
+  import Gateway from './pages/router/Gateway.svelte'
+  import Router from './pages/router/Router.svelte'
+  import PinDialog from './lib/ui/PinDialog.svelte'
   import Optimizer from './pages/wifi/Optimizer.svelte'
   import Quality from './pages/wifi/Quality.svelte'
   import type { AuditBundle } from './lib/api'
@@ -103,6 +109,14 @@
         <Intrusion />
       {:else if app.page === 'threats' && tab === 'anomalies'}
         <Anomalies />
+      {:else if app.page === 'control'}
+        {#key app.lab}
+          {#if tab === 'access'}<Access />{:else if tab === 'rules'}<Rules />{:else}<Schedules />{/if}
+        {/key}
+      {:else if app.page === 'router'}
+        {#key app.lab}
+          {#if tab === 'router'}<Router />{:else}<Gateway />{/if}
+        {/key}
       {:else}
         <Pending label={item?.tabs?.find((t) => t.id === tab)?.label ?? item?.label ?? ''} />
       {/if}
@@ -115,4 +129,5 @@
     <DeviceDialog key={app.deviceKey} />
   {/key}
 {/if}
+{#if app.pinRequest}<PinDialog onresult={app.pinRequest} />{/if}
 

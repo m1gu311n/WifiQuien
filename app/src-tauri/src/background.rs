@@ -1,4 +1,5 @@
 //! Vigilancia en segundo plano, en un hilo aparte:
+//! - cada minuto: aplica los horarios y retira los bloqueos temporales vencidos;
 //! - cada minuto, si está activada: comprueba la conexión, apunta los cortes y lee el tráfico;
 //! - cada N minutos, si está activada: escanea la red y genera las alertas;
 //! - una vez al día: borra las medidas antiguas según la retención configurada.
@@ -37,6 +38,9 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_scan = Instant::now();
         let mut last_cleanup: Option<Instant> = None;
+        // al abrir la aplicación se recupera enseguida el estado de los horarios
+        std::thread::sleep(Duration::from_secs(8));
+        crate::control::tick(&app);
         loop {
             std::thread::sleep(Duration::from_secs(60));
             let state = app.state::<AppState>();
@@ -44,6 +48,7 @@ pub fn start(app: AppHandle) {
             if *state.lab.lock().unwrap() {
                 continue;
             }
+            crate::control::tick(&app);
 
             if setting(&state, "monitor", "0") == "1" {
                 if let Ok((s, notice)) = conn::check_and_record(&state) {

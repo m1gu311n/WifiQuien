@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { api, bytes, conn, errorText, onEvent, rate, type TrafficHistory, type TrafficNow } from '../../lib/api'
+  import { control, type UsageRow } from '../../lib/control'
   import Btn from '../../lib/ui/Btn.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import LineChart from '../../lib/ui/LineChart.svelte'
@@ -12,6 +13,7 @@
   let scope = $state('internet')
   let hours = $state(24)
   let history = $state<TrafficHistory | null>(null)
+  let usage = $state<UsageRow[]>([])
   let monitor = $state(false)
   let error = $state<string | null>(null)
   let timer: ReturnType<typeof setInterval> | undefined
@@ -28,6 +30,7 @@
   async function load() {
     try {
       history = await conn.trafficHistory(scope, hours)
+      usage = await control.usage(hours)
     } catch (e) {
       error = errorText(e)
     }
@@ -108,8 +111,31 @@
     {/if}
   </Card>
 
-  <p class="text-[12px] text-faint">
-    WifiQuién no mide el consumo de cada aparato: haría falta que el router lo ofreciera o capturar tráfico ajeno, y eso
-    no se hace.
-  </p>
+  {#if usage.length}
+    <Card title="Consumo por aparato" subtitle="Medido por WifiQuién Gateway: solo el tráfico que pasa por él. La velocidad «ahora» es la media del último minuto." pad={false}>
+      <table class="w-full text-left text-[13px]">
+        <thead class="text-[11.5px] text-faint uppercase">
+          <tr class="border-b border-line">
+            {#each ['Aparato', 'Bajando ahora', 'Subiendo ahora', 'Descargado', 'Subido'] as h (h)}<th class="px-5 py-2.5 font-medium">{h}</th>{/each}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line tabular-nums">
+          {#each usage as u (u.mac)}
+            <tr>
+              <td class="px-5 py-2.5">{u.name}<div class="font-mono text-[11.5px] text-faint">{u.mac}</div></td>
+              <td class="px-5">{rate(u.live_down)}</td>
+              <td class="px-5">{rate(u.live_up)}</td>
+              <td class="px-5">{bytes(u.down)}</td>
+              <td class="px-5">{bytes(u.up)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </Card>
+  {:else}
+    <p class="text-[12px] text-faint">
+      El consumo de cada aparato solo se puede medir con WifiQuién Gateway: desde un PC normal haría falta capturar tráfico
+      ajeno, y eso no se hace.
+    </p>
+  {/if}
 </div>

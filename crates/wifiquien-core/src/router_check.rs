@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::scanner::{default_gateway, scan_ports};
 use crate::upnp::ssdp_server;
@@ -29,14 +29,16 @@ static DEFAULT_SSID: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct WifiInfo {
     pub ssid: Option<String>,
     pub auth: Option<String>,
     pub cipher: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RouterFacts {
     pub gateway: Option<String>,
     pub open_ports: Vec<u16>,

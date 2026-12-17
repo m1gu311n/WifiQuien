@@ -17,10 +17,12 @@ use crate::scanner::Device;
 use crate::util::now_iso;
 
 mod connection;
+mod control;
 mod history;
 mod metrics;
 mod people;
 pub use connection::*;
+pub use control::*;
 pub use history::*;
 pub use metrics::*;
 pub use people::*;

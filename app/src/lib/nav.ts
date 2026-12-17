@@ -107,8 +107,27 @@ export const NAV: NavSection[] = [
   {
     title: 'Control',
     items: [
-      { id: 'control', icon: 'lock', label: 'Control de acceso' },
-      { id: 'router', icon: 'router', label: 'Router y gateway' },
+      {
+        id: 'control',
+        icon: 'lock',
+        label: 'Control de acceso',
+        ready: true,
+        tabs: [
+          { id: 'access', label: 'Control de acceso' },
+          { id: 'rules', label: 'Reglas' },
+          { id: 'schedules', label: 'Bloqueos programados' },
+        ],
+      },
+      {
+        id: 'router',
+        icon: 'router',
+        label: 'Router y gateway',
+        ready: true,
+        tabs: [
+          { id: 'router', label: 'Revisión del router' },
+          { id: 'gateway', label: 'Gateway y control' },
+        ],
+      },
     ],
   },
   {

@@ -18,6 +18,8 @@ class AppState {
   deviceTab = $state<string | null>(null)
   /** Aparato que se quiere bloquear al llegar a Control de acceso. */
   pendingBlock = $state<string | null>(null)
+  /** Petición de PIN en curso: se resuelve con `true` si se ha acertado. */
+  pinRequest = $state.raw<((ok: boolean) => void) | null>(null)
 
   online = $derived(this.devices.filter((d) => d.online))
   unknown = $derived(this.devices.filter((d) => d.online && !d.known && !d.is_self && !d.is_gateway))
@@ -79,6 +81,19 @@ class AppState {
   }
   resetLab() {
     return this.switchLab(learn.labReset, true)
+  }
+
+  /** Ejecuta una acción que afecta a otros aparatos; si hace falta el PIN, lo pide y la repite.
+   *  Devuelve `undefined` si se cancela. */
+  async admin<T>(action: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await action()
+    } catch (e) {
+      if (errorText(e) !== 'PIN_REQUIRED') throw e
+    }
+    const ok = await new Promise<boolean>((resolve) => (this.pinRequest = resolve))
+    this.pinRequest = null
+    return ok ? action() : undefined
   }
 
   openDevice(key: string, tab: string | null = null) {

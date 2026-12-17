@@ -5,6 +5,7 @@
 
 mod background;
 mod conn;
+mod control;
 mod devices;
 mod guard;
 mod learn;
@@ -34,6 +35,10 @@ pub(crate) struct AppState {
     lab: Mutex<bool>,
     /// Vecinos IPv6 del último escaneo real.
     ipv6: Mutex<Option<wifiquien_core::ipv6::Ipv6Info>>,
+    /// Desbloqueo temporal con el PIN de administración.
+    admin: Mutex<wifiquien_core::adminauth::AdminSession>,
+    /// Último estado y consumo leídos de WifiQuién Gateway.
+    gateway: Mutex<control::GatewayState>,
 }
 
 pub(crate) type CmdResult<T> = Result<T, String>;
@@ -143,9 +148,10 @@ pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSum
         .map(|p| (p.device.key.clone(), p.at_home))
         .collect();
     let stored = store.record_scan(&network, &found).map_err(err)?;
-    let alerts = guard::after_scan(&store, &network, &stored, &started);
+    let mut alerts = guard::after_scan(&store, &network, &stored, &started);
     let arrivals = devices::presence_changes(&store, &network, &before);
     drop(store);
+    alerts.extend(control::after_scan(&state));
     devices::notify_presence(app, &arrivals);
     if !alerts.is_empty() {
         let _ = app.emit("alerts-new", &alerts);
@@ -275,11 +281,39 @@ pub fn run() {
                 audit: Mutex::new(None),
                 lab: Mutex::new(false),
                 ipv6: Mutex::new(None),
+                admin: Mutex::default(),
+                gateway: Mutex::default(),
             });
             background::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            control::control_view,
+            control::control_precheck,
+            control::control_block,
+            control::control_unblock,
+            control::control_applied,
+            control::control_removed,
+            control::control_guide,
+            control::control_lists,
+            control::control_verify,
+            control::control_limit,
+            control::device_control,
+            control::device_disconnect,
+            control::router_clients,
+            control::schedule_add,
+            control::schedule_enable,
+            control::schedule_delete,
+            control::device_usage,
+            control::gateway_view,
+            control::control_set_backend,
+            control::gateway_save,
+            control::router_api_save,
+            control::gateway_dns,
+            control::router_view,
+            control::router_review,
+            control::router_set_serial,
+            control::admin_unlock,
             devices::device_full,
             devices::device_update,
             devices::wake_device,
