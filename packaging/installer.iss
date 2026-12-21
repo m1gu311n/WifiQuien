@@ -106,8 +106,10 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+#ifdef WithWebView2
 var
   Code: Integer;
+#endif
 begin
   Result := '';
   if HasWebView2 then
