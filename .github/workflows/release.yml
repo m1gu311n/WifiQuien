@@ -79,8 +79,9 @@ jobs:
           Copy-Item LICENSE "$p/LICENSE.txt"
           if (Test-Path wifiquien/data/oui.csv) { Copy-Item wifiquien/data/oui.csv "$p/data/" }
           Compress-Archive -Path $p -DestinationPath "out/WifiQuien-$version-portable-windows.zip"
-          Get-ChildItem out/* | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
-            Out-File -Encoding ascii out/SHA256SUMS-windows.txt
+          # La lista se saca antes de escribir: si no, Get-FileHash intenta leer el propio SHA256SUMS
+          $sums = Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums | Out-File -Encoding ascii out/SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: WifiQuien-windows
@@ -161,7 +162,8 @@ jobs:
       - name: Un solo SHA256SUMS.txt (el que comprueba «Actualizar ahora»)
         run: |
           mkdir -p files
-          find artifacts -type f ! -name 'SHA256SUMS*' -exec cp {} files/ \;
+          # los .exe sueltos sin firmar son solo un paso intermedio: no van en la versión
+          find artifacts -type f ! -name 'SHA256SUMS*' ! -path '*sin-firmar*' -exec cp {} files/ \;
           (cd files && sha256sum * > SHA256SUMS.txt)
           cat files/SHA256SUMS.txt
       - name: Crear borrador de versión
