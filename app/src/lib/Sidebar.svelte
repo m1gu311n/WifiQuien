@@ -3,7 +3,7 @@
   import { NAV } from './nav'
   import { app } from './state.svelte'
 
-  let { version }: { version: string } = $props()
+  let { version, onsearch }: { version: string; onsearch: () => void } = $props()
 </script>
 
 <nav class="flex h-full w-60 shrink-0 flex-col border-r border-line bg-surface-2">
@@ -14,6 +14,10 @@
       <div class="text-[11px] text-faint">versión {version}</div>
     </div>
   </div>
+
+  <button type="button" onclick={onsearch} class="mx-3 mt-1 flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[12.5px] text-faint hover:border-accent/60 hover:text-muted">
+    <Icon name="search" size={14} /><span class="flex-1 text-left">Buscar</span><span class="text-[11px]">Ctrl+K</span>
+  </button>
 
   <div class="flex-1 overflow-y-auto px-3 pb-4">
     {#each NAV as section (section.title)}

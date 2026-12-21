@@ -133,8 +133,20 @@ export const NAV: NavSection[] = [
   {
     title: 'Sistema',
     items: [
-      { id: 'settings', icon: 'settings', label: 'Configuración' },
-      { id: 'assistant', icon: 'spark', label: 'Asistente IA' },
+      {
+        id: 'settings',
+        icon: 'settings',
+        label: 'Configuración',
+        ready: true,
+        tabs: [
+          { id: 'general', label: 'General' },
+          { id: 'prefs', label: 'Preferencias' },
+          { id: 'privacy', label: 'Privacidad' },
+          { id: 'networks', label: 'Redes guardadas' },
+          { id: 'diag', label: 'Diagnóstico' },
+        ],
+      },
+      { id: 'assistant', icon: 'spark', label: 'Asistente IA', ready: true },
     ],
   },
 ]

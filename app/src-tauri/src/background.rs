@@ -34,13 +34,32 @@ fn notify_connection(app: &AppHandle, state: &AppState, text: &str) {
     }
 }
 
+/// Tareas opcionales: IP pública, aviso de versiones e informes programados (cada hora).
+fn chores(app: &AppHandle, last_reports: &mut Option<Instant>) {
+    let state = app.state::<AppState>();
+    let Ok(c) = crate::control::Ctx::new(&state) else { return };
+    let last = Some(c.setting("public_ip_checked")).filter(|s| !s.is_empty());
+    if c.setting("public_ip_check") == "1" && wifiquien_core::public_ip::due(last.as_deref()) {
+        let _ = crate::reports::check_public_ip(app, &c);
+    }
+    crate::settings::daily_update_check(app, &c);
+    if last_reports.is_none_or(|t| t.elapsed() >= Duration::from_secs(3600)) {
+        *last_reports = Some(Instant::now());
+        crate::reports::scheduled(app, &c);
+    }
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_scan = Instant::now();
         let mut last_cleanup: Option<Instant> = None;
         // al abrir la aplicación se recupera enseguida el estado de los horarios
         std::thread::sleep(Duration::from_secs(8));
-        crate::control::tick(&app);
+        let mut last_reports: Option<Instant> = None;
+        if !*app.state::<AppState>().lab.lock().unwrap() {
+            crate::control::tick(&app);
+            chores(&app, &mut last_reports);
+        }
         loop {
             std::thread::sleep(Duration::from_secs(60));
             let state = app.state::<AppState>();
@@ -49,10 +68,12 @@ pub fn start(app: AppHandle) {
                 continue;
             }
             crate::control::tick(&app);
+            chores(&app, &mut last_reports);
 
             if setting(&state, "monitor", "0") == "1" {
                 if let Ok((s, notice)) = conn::check_and_record(&state) {
                     let _ = app.emit("conn-state", &s);
+                    crate::tray::refresh(&app);
                     if let Some(text) = notice {
                         notify_connection(&app, &state, &text);
                         let _ = app.emit("conn-notice", Notice { text });

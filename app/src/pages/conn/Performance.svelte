@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, conn, errorText, fmt, onProgress, shortDate, type DnsBench, type PerfReport } from '../../lib/api'
+  import DiagnosisCard from './DiagnosisCard.svelte'
   import Bar from '../../lib/ui/Bar.svelte'
   import Btn from '../../lib/ui/Btn.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -80,6 +81,8 @@
       <Stat label="Latencia media (p95)" value={fmt(report.latency_avg, "ms", 1)} hint="p95: {fmt(report.latency_p95, 'ms', 1)}" />
       <Stat label="Estabilidad" value={report.stability === null ? '—' : `${report.stability}/100`} hint="jitter {fmt(report.jitter_avg, 'ms', 1)} · pérdida {fmt(report.loss_avg, '%', 2)}" />
     </div>
+
+    <DiagnosisCard {hours} tick={report} />
 
     <Card title="Incidencias detectadas" subtitle="Separadas entre la red local (wifi o router) y el proveedor de Internet.">
       {#if report.events.length === 0}

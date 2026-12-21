@@ -15,6 +15,8 @@
     type OutageView,
     type SpeedResult,
   } from '../../lib/api'
+  import OperatorCard from './OperatorCard.svelte'
+  import PublicIpCard from './PublicIpCard.svelte'
   import Bar from '../../lib/ui/Bar.svelte'
   import Btn from '../../lib/ui/Btn.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -256,5 +258,10 @@
         {/if}
       </div>
     </Card>
+  </div>
+
+  <div class="grid grid-cols-2 items-start gap-5">
+    <OperatorCard />
+    <PublicIpCard />
   </div>
 </div>

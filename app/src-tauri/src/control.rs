@@ -38,38 +38,38 @@ pub struct GatewayState {
     live: HashMap<String, (f64, f64)>,
 }
 
-struct Ctx<'a> {
-    state: &'a AppState,
-    store: Store,
-    net: String,
-    lab: bool,
+pub(crate) struct Ctx<'a> {
+    pub state: &'a AppState,
+    pub store: Store,
+    pub net: String,
+    pub lab: bool,
 }
 
-async fn job<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&Ctx) -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn job<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&Ctx) -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(move || f(&Ctx::new(&app.state::<AppState>())?)).await.map_err(err)?
 }
 
-fn now() -> chrono::NaiveDateTime {
+pub(crate) fn now() -> chrono::NaiveDateTime {
     chrono::Local::now().naive_local()
 }
 
 impl<'a> Ctx<'a> {
-    fn new(state: &'a AppState) -> CmdResult<Self> {
+    pub fn new(state: &'a AppState) -> CmdResult<Self> {
         let path = state.store.lock().unwrap().path.clone();
         let lab = *state.lab.lock().unwrap();
         Ok(Self { state, store: Store::open(Some(&path)).map_err(err)?, net: network(state)?, lab })
     }
 
-    fn setting(&self, key: &str) -> String {
+    pub fn setting(&self, key: &str) -> String {
         self.store.get_setting(key).ok().flatten().unwrap_or_default()
     }
 
     /// Las acciones sobre otros aparatos piden el PIN de administración, si el usuario lo ha puesto.
-    fn admin(&self) -> CmdResult<()> {
+    pub fn admin(&self) -> CmdResult<()> {
         if self.state.admin.lock().unwrap().unlocked(&self.store) { Ok(()) } else { Err(PIN_REQUIRED.into()) }
     }
 
-    fn real(&self) -> CmdResult<()> {
+    pub fn real(&self) -> CmdResult<()> {
         if self.lab { Err(LAB.into()) } else { Ok(()) }
     }
 
@@ -79,7 +79,7 @@ impl<'a> Ctx<'a> {
         Ok(b.filter(|b| !self.lab && router_apis::BACKENDS.iter().any(|(id, _)| id == b)).unwrap_or_else(|| "router".into()))
     }
 
-    fn router_cache(&self) -> Option<RouterCache> {
+    pub fn router_cache(&self) -> Option<RouterCache> {
         let c: RouterCache = serde_json::from_str(&self.setting("router_cache")).ok()?;
         // la caché de la 0.9.1 no decía de qué red era: vale si el router es el mismo
         let same = match &c.network {
@@ -141,7 +141,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// El adaptador del método de control elegido para esta red.
-    fn adapter(&self) -> CmdResult<Box<dyn RouterAdapter>> {
+    pub fn adapter(&self) -> CmdResult<Box<dyn RouterAdapter>> {
         let (env, backend) = (self.env(), self.backend()?);
         if backend == "gateway" {
             let client = self.gateway_client();
@@ -833,9 +833,9 @@ pub async fn gateway_dns(app: AppHandle, domains: Vec<String>) -> CmdResult<i64>
 // ------------------------------------------------------------------ revisión del router
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
-struct RouterCache {
-    facts: RouterFacts,
-    info: RouterInfo,
+pub(crate) struct RouterCache {
+    pub facts: RouterFacts,
+    pub info: RouterInfo,
     at: String,
     network: Option<String>,
 }

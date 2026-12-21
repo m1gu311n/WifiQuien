@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveNetworkReport } from '../lib/report'
   import { api, errorText, type Device } from '../lib/api'
   import { dev, type Reservations } from '../lib/devices'
   import Icon from '../lib/Icon.svelte'
@@ -129,6 +130,14 @@
       note = ['riesgo', errorText(e)]
     }
   }
+  async function saveReport(ext: 'pdf' | 'html') {
+    try {
+      const path = await saveNetworkReport(ext)
+      if (path) note = ['ok', `Informe guardado en ${path}`]
+    } catch (e) {
+      note = ['riesgo', errorText(e)]
+    }
+  }
   async function openReservations() {
     try {
       reservations = await dev.reservations()
@@ -148,6 +157,8 @@
       <Icon name="search" class="absolute top-1/2 left-3 -translate-y-1/2 text-faint" size={16} />
       <input bind:value={query} placeholder="Buscar por nombre, IP, MAC, fabricante o notas" class="{field} w-full pl-9 placeholder:text-faint" />
     </div>
+    <Btn onclick={() => saveReport('pdf')}>Informe PDF…</Btn>
+    <Btn onclick={() => saveReport('html')}>Informe HTML…</Btn>
     <Btn onclick={exportCsv}>Exportar CSV…</Btn>
     <Btn onclick={openReservations}>Reservar IP</Btn>
     <ScanButton />

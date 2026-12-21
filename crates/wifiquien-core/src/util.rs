@@ -40,6 +40,11 @@ pub fn round_to(x: f64, decimals: i32) -> f64 {
     (x * f).round() / f
 }
 
+/// Celda de CSV que una hoja de cálculo no puede interpretar como fórmula.
+pub fn csv_safe(cell: &str) -> String {
+    if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) && cell.parse::<f64>().is_err() { format!("'{cell}") } else { cell.to_string() }
+}
+
 /// «hace 5 minutos», «hace 2 días»… a partir de una fecha ISO.
 pub fn ago(iso: &str, now: Option<NaiveDateTime>) -> String {
     let Some(then) = parse_iso(iso) else { return "alguna vez".into() };

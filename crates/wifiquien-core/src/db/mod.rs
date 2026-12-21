@@ -21,11 +21,13 @@ mod control;
 mod history;
 mod metrics;
 mod people;
+mod reports;
 pub use connection::*;
 pub use control::*;
 pub use history::*;
 pub use metrics::*;
 pub use people::*;
+pub use reports::*;
 
 pub const SCHEMA_VERSION: i32 = 7;
 

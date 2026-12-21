@@ -1,5 +1,5 @@
 // Estado global de la interfaz: red, aparatos y escaneo en curso.
-import { api, errorText, onScanProgress, type Device, type NetworkInfo } from './api'
+import { api, errorText, onEvent, onScanProgress, type Device, type NetworkInfo } from './api'
 import { learn } from './learn'
 
 class AppState {
@@ -26,6 +26,13 @@ class AppState {
 
   async init() {
     await onScanProgress((done, total) => (this.progress = { done, total }))
+    // escaneos hechos en segundo plano o desde el icono junto al reloj
+    await onEvent<number>('scan-done', (n) => {
+      if (this.scanning) return
+      this.lastNew = n
+      api.networkInfo().then((i) => (this.network = i), () => {})
+      this.refresh()
+    })
     this.lab = (await learn.labState()).on
     try {
       this.network = await api.networkInfo()

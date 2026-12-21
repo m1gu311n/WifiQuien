@@ -1,8 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api } from './lib/api'
+  import { api, onEvent } from './lib/api'
   import { findNav } from './lib/nav'
+  import AuthRequest from './lib/AuthRequest.svelte'
+  import Palette from './lib/Palette.svelte'
   import Sidebar from './lib/Sidebar.svelte'
+  import { KIND_AUTH, type AgentMessage } from './lib/system'
+  import { loadTheme } from './lib/theme'
+  import Welcome from './lib/Welcome.svelte'
   import { app } from './lib/state.svelte'
   import Devices from './pages/Devices.svelte'
   import DeviceDialog from './pages/device/DeviceDialog.svelte'
@@ -16,7 +21,14 @@
   import Pending from './pages/Pending.svelte'
   import Learn from './pages/learn/Learn.svelte'
   import Performance from './pages/conn/Performance.svelte'
+  import Reports from './pages/conn/Reports.svelte'
   import Speed from './pages/conn/Speed.svelte'
+  import Assistant from './pages/Assistant.svelte'
+  import General from './pages/settings/General.svelte'
+  import InstallDiag from './pages/settings/InstallDiag.svelte'
+  import Networks from './pages/settings/Networks.svelte'
+  import Preferences from './pages/settings/Preferences.svelte'
+  import Privacy from './pages/settings/Privacy.svelte'
   import Traffic from './pages/conn/Traffic.svelte'
   import Alerts from './pages/guard/Alerts.svelte'
   import Anomalies from './pages/guard/Anomalies.svelte'
@@ -36,17 +48,35 @@
   let version = $state('')
   let audit = $state<AuditBundle | null>(null)
 
+  let welcome = $state(false)
+  let palette = $state(false)
+  let requests = $state<AgentMessage[]>([])
+
   onMount(async () => {
     version = await api.version()
+    await loadTheme()
+    const first = !(await api.getSetting('notice_shown')) && !(await api.getSetting('wizard_done'))
+    await onEvent<AgentMessage>('agent-message', (m) => m.kind === KIND_AUTH && requests.push(m))
     await app.init()
+    if (first) welcome = true
+    else if (!app.lab) await app.scan()
   })
+
+  function shortcut(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      if (!welcome && !app.pinRequest) palette = !palette
+    }
+  }
 
   const item = $derived(findNav(app.page))
   const tab = $derived(app.tab ?? item?.tabs?.[0]?.id ?? null)
 </script>
 
+<svelte:window onkeydown={shortcut} />
+
 <div class="flex h-full">
-  <Sidebar {version} />
+  <Sidebar {version} onsearch={() => (palette = true)} />
 
   <main class="flex min-w-0 flex-1 flex-col">
     {#if app.lab}
@@ -95,6 +125,14 @@
         <Performance />
       {:else if app.page === 'connection' && tab === 'traffic'}
         <Traffic />
+      {:else if app.page === 'connection' && tab === 'reports'}
+        {#key app.lab}<Reports />{/key}
+      {:else if app.page === 'settings'}
+        {#key app.lab}
+          {#if tab === 'prefs'}<Preferences />{:else if tab === 'privacy'}<Privacy />{:else if tab === 'networks'}<Networks />{:else if tab === 'diag'}<InstallDiag />{:else}<General />{/if}
+        {/key}
+      {:else if app.page === 'assistant'}
+        <Assistant />
       {:else if app.page === 'wifi' && tab === 'quality'}
         <Quality />
       {:else if app.page === 'wifi' && tab === 'optimizer'}
@@ -129,5 +167,8 @@
     <DeviceDialog key={app.deviceKey} />
   {/key}
 {/if}
+{#if palette}<Palette onclose={() => (palette = false)} />{/if}
+{#if welcome}<Welcome onclose={() => (welcome = false)} />{/if}
+{#if requests.length}{#key requests[0].id}<AuthRequest message={requests[0]} onclose={() => requests.shift()} />{/key}{/if}
 {#if app.pinRequest}<PinDialog onresult={app.pinRequest} />{/if}
 

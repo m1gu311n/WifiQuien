@@ -23,6 +23,29 @@
   --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
 
+/* Paleta clara */
+html[data-theme="claro"] {
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-surface-2: #f8fafc;
+  --color-border: #d8dfe8;
+  --color-line: #e6ebf1;
+  --color-text: #18212c;
+  --color-muted: #56636f;
+  --color-faint: #76838f;
+  --color-accent: #0b7a73;
+  --color-accent-dark: #0a6f68;
+  --color-accent-soft: #e1f3f1;
+  --color-on-accent: #ffffff;
+  --color-danger: #c8373a;
+  --color-danger-soft: #fbe8e8;
+  --color-warn: #8f5b00;
+  --color-warn-soft: #fdf1db;
+  --color-info: #3462c4;
+  --color-info-soft: #e6edfb;
+  color-scheme: light;
+}
+
 html { color-scheme: dark; }
 html, body, #app { height: 100%; }
 body {

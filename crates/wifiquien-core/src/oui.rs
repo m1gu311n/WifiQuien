@@ -78,6 +78,25 @@ fn with_table<R>(f: impl FnOnce(&HashMap<String, String>) -> R) -> R {
     f(t)
 }
 
+/// Descarga la base OUI del IEEE (pública) y devuelve cuántos fabricantes trae.
+pub fn update_database() -> Result<usize, String> {
+    let fail = |e: ureq::Error| format!("No se pudo descargar: {e}");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(90)))
+        .user_agent(format!("WifiQuien/{}", crate::VERSION))
+        .build()
+        .into();
+    let mut r = agent.get(IEEE_URL).call().map_err(fail)?;
+    let text = r.body_mut().with_config().limit(30_000_000).lossy_utf8(true).read_to_string().map_err(fail)?;
+    let n = parse_oui_csv(&text).len();
+    if n < 1000 {
+        return Err("La descarga no parece una base de fabricantes válida.".into());
+    }
+    std::fs::write(user_file(), text).map_err(|e| e.to_string())?;
+    reload();
+    Ok(n)
+}
+
 /// Olvida la tabla cargada (tras descargar una base nueva).
 pub fn reload() {
     *TABLE.write().unwrap() = None;

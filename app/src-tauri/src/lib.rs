@@ -9,6 +9,11 @@ mod control;
 mod devices;
 mod guard;
 mod learn;
+mod messages;
+mod pdf;
+mod reports;
+mod settings;
+mod tray;
 mod wifi;
 
 use std::sync::Mutex;
@@ -39,6 +44,8 @@ pub(crate) struct AppState {
     admin: Mutex<wifiquien_core::adminauth::AdminSession>,
     /// Último estado y consumo leídos de WifiQuién Gateway.
     gateway: Mutex<control::GatewayState>,
+    /// Agente que recibe avisos, si está encendido.
+    agent: Mutex<Option<wifiquien_core::messenger::Agent>>,
 }
 
 pub(crate) type CmdResult<T> = Result<T, String>;
@@ -157,13 +164,19 @@ pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSum
         let _ = app.emit("alerts-new", &alerts);
         notify_alerts(app, &alerts);
     }
+    settings::publish_mqtt(app, &stored);
+    tray::refresh(app);
     let new_count = stored.iter().filter(|d| d.is_new).count();
     Ok(ScanSummary { network, devices: stored.into_iter().map(DeviceView::from).collect(), new_count, alerts })
 }
 
+pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
 /// Notificación de Windows para las alertas cuya categoría lo tiene activado (Alertas → Qué avisar).
 pub(crate) fn notify_alerts(app: &AppHandle, alerts: &[Alert]) {
-    use tauri_plugin_notification::NotificationExt;
     let state = app.state::<AppState>();
     let store = state.store.lock().unwrap();
     let center = wifiquien_core::alerts::AlertCenter::new(&store);
@@ -175,7 +188,7 @@ pub(crate) fn notify_alerts(app: &AppHandle, alerts: &[Alert]) {
         [a] => (a.title.clone(), a.detail.clone().unwrap_or_default()),
         many => (format!("{} alertas nuevas", many.len()), many.iter().map(|a| a.title.as_str()).collect::<Vec<_>>().join("\n")),
     };
-    let _ = app.notification().builder().title(title).body(body).show();
+    notify(app, &title, &body);
 }
 
 #[tauri::command]
@@ -249,11 +262,17 @@ async fn check_ports(app: tauri::AppHandle, key: String) -> CmdResult<Vec<PortIn
 
 #[tauri::command]
 fn get_setting(state: State<AppState>, key: String) -> CmdResult<Option<String>> {
+    if wifiquien_core::db::is_secret_key(&key) {
+        return Err("Ese ajuste no se puede leer desde aquí.".into());
+    }
     state.store.lock().unwrap().get_setting(&key).map_err(err)
 }
 
 #[tauri::command]
 fn set_setting(state: State<AppState>, key: String, value: String) -> CmdResult<()> {
+    if wifiquien_core::db::is_secret_key(&key) {
+        return Err("Ese ajuste no se puede cambiar desde aquí.".into());
+    }
     state.store.lock().unwrap().set_setting(&key, &value).map_err(err)
 }
 
@@ -265,6 +284,8 @@ fn app_version() -> &'static str {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // abrirla otra vez enseña la que ya está en marcha (puede estar junto al reloj)
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -283,10 +304,26 @@ pub fn run() {
                 ipv6: Mutex::new(None),
                 admin: Mutex::default(),
                 gateway: Mutex::default(),
+                agent: Mutex::default(),
             });
+            app.manage(settings::Pending::default());
+            let handle = app.handle();
+            if let Err(e) = tray::build(handle) {
+                eprintln!("Sin icono junto al reloj: {e}");
+            }
+            if !std::env::args().any(|a| a == "--minimized") || handle.tray_by_id("wifiquien").is_none() {
+                tray::show(handle);
+            }
+            let agent_on = app.state::<AppState>().store.lock().unwrap().get_setting("agent_enabled").ok().flatten();
+            if agent_on.as_deref() == Some("1")
+                && let Err(e) = messages::start(handle)
+            {
+                notify(handle, "WifiQuién", &e);
+            }
             background::start(app.handle().clone());
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             control::control_view,
             control::control_precheck,
@@ -314,6 +351,47 @@ pub fn run() {
             control::router_review,
             control::router_set_serial,
             control::admin_unlock,
+            reports::reports_view,
+            reports::report_save,
+            reports::reports_auto,
+            reports::open_reports_folder,
+            reports::network_report_save,
+            reports::isp_summary,
+            reports::isp_save,
+            reports::diagnosis,
+            reports::public_ip_view,
+            reports::public_ip_check,
+            settings::settings_view,
+            settings::startup_set,
+            settings::open_data_dir,
+            settings::vendors_update,
+            settings::pin_change,
+            settings::mqtt_save,
+            settings::networks,
+            settings::network_rename,
+            settings::network_delete,
+            settings::table_counts,
+            settings::retention_apply,
+            settings::data_export,
+            settings::install_diag,
+            settings::update_check,
+            settings::update_download,
+            settings::update_install,
+            settings::assistant_key,
+            settings::assistant_prepare,
+            settings::assistant_send,
+            messages::agent_view,
+            messages::agent_set,
+            messages::agent_name,
+            messages::agent_mute,
+            messages::agent_code,
+            messages::agent_revoke,
+            messages::agent_answer,
+            messages::messages_view,
+            messages::message_hello,
+            messages::message_pair,
+            messages::message_send,
+            messages::message_reply,
             devices::device_full,
             devices::device_update,
             devices::wake_device,

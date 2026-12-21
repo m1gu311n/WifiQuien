@@ -9,6 +9,7 @@
   import Actions from './Actions.svelte'
   import Diagnostics from './Diagnostics.svelte'
   import DevHistory from './DevHistory.svelte'
+  import Messages from './Messages.svelte'
   import Ports from './Ports.svelte'
   import Summary from './Summary.svelte'
 
@@ -22,6 +23,7 @@
     { id: 'ports', label: 'Puertos' },
     { id: 'history', label: 'Historial' },
     { id: 'diag', label: 'Diagnóstico' },
+    { id: 'messages', label: 'Mensajes' },
     { id: 'control', label: 'Control' },
     { id: 'actions', label: 'Acciones' },
   ]
@@ -95,6 +97,8 @@
           <DevHistory {full} />
         {:else if tab === 'diag'}
           <Diagnostics device={full.device} />
+        {:else if tab === 'messages'}
+          <Messages device={full.device} />
         {:else if tab === 'control'}
           <Control device={full.device} />
         {:else}
