@@ -324,7 +324,7 @@ pub struct AgentView {
 pub struct Agent {
     state: Arc<Mutex<State>>,
     pub port: u16,
-    _server: Server,
+    _server: Option<Server>,
 }
 
 pub type OnMessage = Box<dyn Fn(&Message) + Send + Sync>;
@@ -336,7 +336,12 @@ impl Agent {
         let shared = state.clone();
         let server = Server::start(addr, MAX_BODY, Arc::new(move |r| handle(&shared, r, &on_message)))
             .map_err(|e| format!("No se pudo abrir el puerto {}: {e}", addr.1))?;
-        Ok(Self { state, port: server.port, _server: server })
+        Ok(Self { state, port: server.port, _server: Some(server) })
+    }
+
+    /// Solo lee y cambia lo guardado (remitentes y avisos), sin abrir ningún puerto.
+    pub fn offline(path: Option<PathBuf>) -> Self {
+        Self { state: Arc::new(Mutex::new(State::load(path, "WifiQuién"))), port: 0, _server: None }
     }
 
     pub fn view(&self) -> AgentView {

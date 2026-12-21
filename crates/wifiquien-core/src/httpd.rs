@@ -30,6 +30,22 @@ impl Req {
 pub type Answer = (u16, serde_json::Value);
 pub type Handler = Arc<dyn Fn(&Req) -> Answer + Send + Sync>;
 
+/// Respuesta con cualquier tipo de contenido y cabeceras de más (el panel web del gateway).
+pub struct Response {
+    pub code: u16,
+    pub content_type: &'static str,
+    pub body: Vec<u8>,
+    pub headers: Vec<(&'static str, &'static str)>,
+}
+
+impl From<Answer> for Response {
+    fn from((code, body): Answer) -> Self {
+        Self { code, content_type: "application/json; charset=utf-8", body: body.to_string().into_bytes(), headers: vec![] }
+    }
+}
+
+pub type RawHandler = Arc<dyn Fn(&Req) -> Response + Send + Sync>;
+
 pub struct Server {
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -88,29 +104,41 @@ fn read_request(s: &TcpStream, peer: IpAddr, max_body: usize) -> Result<Req, u16
     Ok(req)
 }
 
-fn respond(mut s: &TcpStream, (code, body): Answer) {
-    let reason = match code {
+fn respond(mut s: &TcpStream, r: Response) {
+    let reason = match r.code {
         200 => "OK",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        411 => "Length Required",
         413 => "Payload Too Large",
         429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        500 => "Internal Server Error",
         _ => "Error",
     };
-    let body = body.to_string();
-    let _ = s.set_write_timeout(Some(TIMEOUT));
-    let _ = write!(
-        s,
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
+    let mut head = format!(
+        "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        r.code,
+        r.content_type,
+        r.body.len()
     );
+    for (k, v) in &r.headers {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str("\r\n");
+    let _ = s.set_write_timeout(Some(TIMEOUT));
+    let _ = s.write_all(head.as_bytes()).and_then(|_| s.write_all(&r.body));
     let _ = s.flush();
 }
 
 impl Server {
     pub fn start(addr: (&str, u16), max_body: usize, handler: Handler) -> std::io::Result<Self> {
+        Self::start_raw(addr, max_body, Arc::new(move |r| handler(r).into()))
+    }
+
+    pub fn start_raw(addr: (&str, u16), max_body: usize, handler: RawHandler) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr)?;
         // sin bloqueo, para poder pararlo: en cada vuelta se mira si hay que salir
         listener.set_nonblocking(true)?;
@@ -138,7 +166,7 @@ impl Server {
                     let _done = Done(active);
                     let answer = match read_request(&s, peer.ip(), max_body) {
                         Ok(r) => handler(&r),
-                        Err(code) => (code, serde_json::json!({"error": "Petición no válida."})),
+                        Err(code) => (code, serde_json::json!({"error": "Petición no válida."})).into(),
                     };
                     respond(&s, answer);
                 });

@@ -483,6 +483,11 @@ pub fn export_events_csv(events: Vec<Event>, path: String) -> CmdResult<usize> {
 pub fn export_devices_csv(state: State<AppState>, path: String) -> CmdResult<usize> {
     let network = network(&state)?;
     let devs = state.store.lock().unwrap().devices(&network).map_err(err)?;
+    write_devices_csv(&devs, std::path::Path::new(&path))
+}
+
+/// También la usa la línea de comandos (`wifiquien export`).
+pub fn write_devices_csv(devs: &[wifiquien_core::db::StoredDevice], path: &std::path::Path) -> CmdResult<usize> {
     let mut w = csv::WriterBuilder::new().delimiter(b';').from_writer(vec![]);
     w.write_record([
         "Nombre", "Tipo", "Habitación", "IP", "MAC", "Fabricante", "Conocido", "Confianza", "Etiquetas", "Persona",
@@ -490,7 +495,7 @@ pub fn export_devices_csv(state: State<AppState>, path: String) -> CmdResult<usi
     ])
     .map_err(err)?;
     let yes = |b: bool| if b { "Sí" } else { "No" };
-    for d in &devs {
+    for d in devs {
         let ports = d.open_ports.as_ref().map(|p| p.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")).unwrap_or_default();
         w.write_record([
             d.display_name().as_str(),
@@ -512,7 +517,7 @@ pub fn export_devices_csv(state: State<AppState>, path: String) -> CmdResult<usi
         .map_err(err)?;
     }
     let body = String::from_utf8(w.into_inner().map_err(err)?).map_err(err)?;
-    std::fs::write(&path, format!("\u{feff}{body}")).map_err(err)?;
+    std::fs::write(path, format!("\u{feff}{body}")).map_err(err)?;
     Ok(devs.len())
 }
 

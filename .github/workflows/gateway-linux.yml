@@ -5,10 +5,10 @@ name: Gateway en Linux
 
 on:
   push:
-    branches: [main, "prueba/**"]
-    paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
+    branches: [main, rust, "prueba/**"]
+    paths: ["crates/wifiquien-gateway/**", "crates/wifiquien-core/src/httpd.rs", "crates/wifiquien-core/src/timewin.rs", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
   pull_request:
-    paths: ["wifiquien_gateway/**", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
+    paths: ["crates/wifiquien-gateway/**", "crates/wifiquien-core/src/httpd.rs", "crates/wifiquien-core/src/timewin.rs", "tests/linux/**", ".github/workflows/gateway-linux.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +20,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compilar el gateway
+        run: cargo build --release --locked -p wifiquien-gateway
       - name: Herramientas del sistema (nftables, iperf3)
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables iperf3 iproute2 curl
       - name: Prueba en namespaces de red
-        run: sudo --preserve-env=GITHUB_STEP_SUMMARY PY="$(which python)" bash tests/linux/gateway_netns.sh
+        run: sudo --preserve-env=GITHUB_STEP_SUMMARY GW_BIN=target/release/wifiquien-gateway bash tests/linux/gateway_netns.sh

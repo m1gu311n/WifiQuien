@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WifiQuién Gateway</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#1d2733;--muted:#6b7785;--accent:#0f8f87;--bad:#c93c3c;--line:#e3e8ee}
+@media (prefers-color-scheme: dark){:root{--bg:#10161d;--card:#18212b;--text:#e6edf3;--muted:#93a1b0;--line:#26323f}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--accent);color:#fff;padding:14px 18px;font-weight:600;font-size:18px}
+main{max-width:860px;margin:auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 10px}.muted{color:var(--muted);font-size:13px}
+input,select,button{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+button{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}button.bad{background:var(--bad);border-color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 140px}
+.err{color:var(--bad)}.ok{color:var(--accent)}
+</style></head><body>
+<header>WifiQuién Gateway</header>
+<main>
+<div class="card" id="login"><h2>Conectar</h2>
+<p class="muted">Escribe el token del gateway (en el gateway: <code>wifiquien-gateway token</code>). Se guarda solo
+mientras esta pestaña esté abierta.</p>
+<div class="row"><input id="token" type="password" placeholder="Token" autocomplete="off"><button id="go">Entrar</button></div>
+<p id="loginErr" class="err"></p></div>
+<div id="app" hidden>
+<div class="card"><h2>Estado</h2><div id="status" class="muted"></div></div>
+<div class="card"><h2>Consumo por aparato</h2>
+<p class="muted">Velocidad calculada entre dos lecturas (cada 10 s) y total desde que arrancó el gateway. Solo el
+tráfico que pasa por el gateway.</p>
+<table><thead><tr><th>Aparato</th><th>Bajada</th><th>Subida</th><th>Total</th><th></th></tr></thead><tbody id="usage"></tbody></table></div>
+<div class="card"><h2>Bloquear o pausar</h2>
+<div class="row"><input id="mac" placeholder="MAC (AA:BB:CC:DD:EE:FF)">
+<select id="scope"><option value="pausa">Pausa de Internet</option><option value="internet">Sin Internet</option>
+<option value="red_completa">Sin red</option></select>
+<input id="minutes" type="number" min="1" max="43200" placeholder="Minutos (vacío = sin fin)">
+<button id="block">Aplicar</button></div><p id="blockMsg" class="muted"></p></div>
+<div class="card"><h2>Reglas activas</h2><table><thead><tr><th>MAC</th><th>Ámbito</th><th>Hasta</th><th>Estado</th><th></th></tr></thead>
+<tbody id="rules"></tbody></table></div>
+<div class="card"><h2>Horarios</h2><table><thead><tr><th>Nombre</th><th>MAC</th><th>Franja</th><th>Días</th></tr></thead>
+<tbody id="schedules"></tbody></table></div>
+<button class="ghost" id="logout">Salir</button>
+</div></main>
+<script src="/panel.js"></script></body></html>

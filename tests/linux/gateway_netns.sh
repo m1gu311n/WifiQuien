@@ -5,14 +5,16 @@
 #   [cli] 10.10.0.2 ── veth ── 10.10.0.1 [gw] 10.20.0.1 ── veth ── 10.20.0.2 [inet]
 #    aparato de la casa        el gateway (hace de router)          «Internet»
 #
-# El gateway corre de verdad (python -m wifiquien_gateway serve --backend nftables) dentro de [gw] y se le
+# El gateway corre de verdad (wifiquien-gateway serve --backend nftables) dentro de [gw] y se le
 # piden bloqueos por su API. Se comprueba con tráfico real (ping, iperf3) que cada regla hace lo que dice.
 # No toca la red del equipo anfitrión: todo vive dentro de los namespaces y se borra al terminar.
 #
-# Uso (como root):  PY=/ruta/a/python3 bash tests/linux/gateway_netns.sh
+# Uso (como root):  GW_BIN=target/release/wifiquien-gateway bash tests/linux/gateway_netns.sh
+# (python3 solo se usa para leer las respuestas JSON de la API)
 set -uo pipefail
 
 PY="${PY:-python3}"
+GW_BIN="$(realpath "${GW_BIN:-target/release/wifiquien-gateway}")"
 MAC="aa:00:00:00:00:20"
 MAC_UP="AA:00:00:00:00:20"
 STATE="$(mktemp -d)"
@@ -60,14 +62,14 @@ G nft --version | sed 's/^/nftables: /'
 check "Sin gateway, el cliente llega a «Internet»" ping_inet
 
 # ---------------------------------------------------------------- arrancar el gateway
-G env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway init --state-dir "$STATE" >/dev/null
-TOKEN="$(G env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway token --state-dir "$STATE")"
+G "$GW_BIN" init --state-dir "$STATE" >/dev/null
+TOKEN="$(G "$GW_BIN" token --state-dir "$STATE")"
 check "check: el sistema cumple los requisitos" \
-  G env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway check --backend nftables --lan-if gwlan
+  G "$GW_BIN" check --backend nftables --lan-if gwlan
 
 start_gw() {
-  # sin pasar por la función G: así $! es el PID del propio Python (ip netns exec y env hacen exec)
-  ip netns exec gw env PYTHONPATH="$PWD" "$PY" -m wifiquien_gateway serve --backend nftables --lan-if gwlan \
+  # sin pasar por la función G: así $! es el PID del propio gateway (ip netns exec hace exec)
+  ip netns exec gw "$GW_BIN" serve --backend nftables --lan-if gwlan \
     --listen 10.10.0.1 --port 8787 --state-dir "$STATE" >>"$LOG" 2>&1 &
   GW_PID=$!
   for _ in $(seq 1 50); do
@@ -120,7 +122,7 @@ check "El gateway nota que borraron sus reglas y las reaplica solo" test "$OK" =
 # reinicio real del gateway: las reglas guardadas se vuelven a cargar al arrancar
 stop_gw() {
   kill "$GW_PID" 2>/dev/null; wait "$GW_PID" 2>/dev/null; GW_PID=""
-  pkill -f "wifiquien_gateway serve" 2>/dev/null; sleep 1
+  pkill -f "wifiquien-gateway serve" 2>/dev/null; sleep 1
   ! G curl -s -o /dev/null --max-time 2 "http://10.10.0.1:8787/"
 }
 check "El gateway se detiene de verdad (el puerto queda libre)" stop_gw

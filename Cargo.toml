@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/wifiquien-core", "app/src-tauri"]
+members = ["crates/wifiquien-core", "crates/wifiquien-gateway", "app/src-tauri"]
 
 [workspace.package]
 version = "0.9.3"

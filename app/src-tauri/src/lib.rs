@@ -4,6 +4,7 @@
 //! Las que tardan (escanear, revisar puertos) se ejecutan fuera del hilo de la ventana.
 
 mod background;
+pub mod cli;
 mod conn;
 mod control;
 mod devices;
@@ -497,6 +498,42 @@ pub fn run() {
             learn::lab_exit,
             learn::lab_reset,
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("no se pudo iniciar WifiQuién");
+}
+
+/// Una sola copia de la interfaz dentro del ejecutable, aunque se use en dos sitios.
+fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
+/// Para `wifiquien informe x.pdf`: arranca el motor de la ventana sin abrir ninguna, imprime y sale.
+pub(crate) fn pdf_without_window(html: String, path: std::path::PathBuf) -> Result<(), String> {
+    use std::sync::{Arc, Mutex};
+    let result: Arc<Mutex<Option<Result<(), String>>>> = Arc::new(Mutex::new(None));
+    let slot = result.clone();
+    let mut ctx = context();
+    ctx.config_mut().app.windows.clear();
+    let app = tauri::Builder::default()
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let r = pdf::save(&handle, &html, &path);
+                *slot.lock().unwrap() = Some(r);
+                handle.exit(0);
+            });
+            Ok(())
+        })
+        .build(ctx)
+        .map_err(|e| format!("No se pudo preparar el PDF: {e}"))?;
+    let done = result.clone();
+    app.run_return(move |_, event| {
+        // Cerrar la ventana oculta de impresión no debe terminar antes de tiempo.
+        if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event
+            && done.lock().unwrap().is_none()
+        {
+            api.prevent_exit();
+        }
+    });
+    result.lock().unwrap().take().unwrap_or_else(|| Err("No se pudo crear el PDF.".into()))
 }
