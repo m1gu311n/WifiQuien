@@ -1,9 +1,9 @@
-# Publicación: al subir una etiqueta vX.Y.Z se construyen el .exe de Windows, el paquete de Linux y (experimental)
-# la app de macOS, y se crea un borrador de versión en GitHub con los archivos.
+# Publicación: al subir una etiqueta vX.Y.Z se construyen el instalador de Windows (Inno Setup, mismo AppId que la
+# 0.9.1 para que su «Actualizar ahora» salte a esta), la versión portátil, la pasarela para Linux y, de forma
+# experimental, la app para Linux y macOS. Todo acaba en un borrador de versión en GitHub.
 #
-# Firma del .exe (opcional): si el repositorio tiene los secretos de SignPath (ver docs/DISTRIBUCION.md), el .exe se
-# firma con el certificado gratuito de SignPath Foundation para proyectos de código abierto. Sin esos secretos, el
-# .exe se publica sin firmar (Windows SmartScreen / Smart App Control pueden bloquearlo).
+# Firma (opcional): si el repositorio tiene los secretos de SignPath (ver docs/DISTRIBUCION.md), los .exe se firman
+# con el certificado gratuito de SignPath Foundation. Sin ellos se publican sin firmar.
 name: Publicar versión
 
 on:
@@ -21,18 +21,33 @@ jobs:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Construir WifiQuien.exe
+      - name: Base de fabricantes del IEEE (si no se puede, sale sin ella)
+        run: python packaging/fetch_oui.py
+      - name: Construir WifiQuien.exe y el lanzador de consola
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1
-      - name: Subir el .exe sin firmar
+        run: |
+          Push-Location app
+          npm ci
+          npx tauri build --no-bundle
+          Pop-Location
+          cargo build --release --locked -p wifiquien-console
+          New-Item -ItemType Directory -Force unsigned | Out-Null
+          Copy-Item target/release/WifiQuien.exe, target/release/wifiquien-console.exe unsigned/
+      - name: Subir los .exe sin firmar
         id: unsigned
         uses: actions/upload-artifact@v4
         with:
           name: WifiQuien-windows-sin-firmar
-          path: dist/WifiQuien.exe
+          path: unsigned/*
       - name: Firmar con SignPath (si está configurado)
         if: env.SIGNPATH_API_TOKEN != ''
         uses: signpath/github-action-submit-signing-request@v1
@@ -43,65 +58,114 @@ jobs:
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
-          output-artifact-directory: dist/signed
-      - name: Elegir el .exe final y crear el instalador
+          output-artifact-directory: signed
+      - name: Instalador, versión portátil y SHA256SUMS
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          if (Test-Path dist/signed/WifiQuien.exe) { Copy-Item dist/signed/WifiQuien.exe dist/WifiQuien.exe -Force }
-          Copy-Item dist/WifiQuien.exe out/
+          if (Test-Path signed/WifiQuien.exe) { Copy-Item signed/*.exe target/release/ -Force }
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force out, dist | Out-Null
+          # Instalador oficial de WebView2 de Microsoft, para los equipos que no lo tengan
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile dist/MicrosoftEdgeWebview2Setup.exe
           choco install innosetup --no-progress -y
           powershell -ExecutionPolicy Bypass -File packaging/build_installer.ps1
-          Copy-Item dist/WifiQuien-*-instalador.exe out/
-          Get-ChildItem out/*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $($_.Name)" } |
-            Out-File -Encoding ascii out/SHA256SUMS.txt
+          Copy-Item "dist/WifiQuien-$version-instalador.exe" out/
+          # Portátil: el .exe, el lanzador de consola y la base de fabricantes en una carpeta
+          $p = "portable/WifiQuien"
+          New-Item -ItemType Directory -Force "$p/data" | Out-Null
+          Copy-Item target/release/WifiQuien.exe "$p/"
+          Copy-Item target/release/wifiquien-console.exe "$p/wifiquien.com"
+          Copy-Item Leeme.txt "$p/"
+          Copy-Item LICENSE "$p/LICENSE.txt"
+          if (Test-Path wifiquien/data/oui.csv) { Copy-Item wifiquien/data/oui.csv "$p/data/" }
+          Compress-Archive -Path $p -DestinationPath "out/WifiQuien-$version-portable-windows.zip"
+          Get-ChildItem out/* | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+            Out-File -Encoding ascii out/SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: WifiQuien-windows
           path: out/*
 
-  linux:
+  gateway:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-      - name: Construir el paquete de Linux
-        run: bash packaging/linux/build_linux.sh
+          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+      - name: Enlazador para ARM (Raspberry Pi)
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Construir wifiquien-gateway
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p out
+          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            cargo build --release --locked -p wifiquien-gateway --target "$t"
+            arch=${t%%-*}
+            d="wifiquien-gateway-$version-linux-$arch"
+            mkdir -p "$d"
+            cp "target/$t/release/wifiquien-gateway" crates/wifiquien-gateway/README.md LICENSE "$d/"
+            tar czf "out/$d.tar.gz" "$d"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: WifiQuien-linux
-          path: dist/*.tar.gz
+          name: WifiQuien-gateway
+          path: out/*
 
-  macos:
-    runs-on: macos-latest
-    continue-on-error: true          # experimental: sin probar en un Mac real
+  desktop-experimental:
+    name: app ${{ matrix.os }} (experimental)
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true          # sin probar en un Linux ni un Mac de verdad
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - name: Construir la app de macOS (experimental)
-        run: bash packaging/macos/build_macos.sh
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bibliotecas de WebKitGTK (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Construir
+        run: |
+          cd app
+          npm ci
+          npx tauri build --bundles ${{ runner.os == 'Linux' && 'deb,appimage' || 'app' }}
+      - name: Recoger
+        run: |
+          mkdir -p out
+          find target/release/bundle \( -name '*.deb' -o -name '*.AppImage' \) -exec cp {} out/ \; || true
+          if [ -d target/release/bundle/macos ]; then (cd target/release/bundle/macos && zip -qry "$GITHUB_WORKSPACE/out/WifiQuien-macos-experimental.zip" *.app); fi
       - uses: actions/upload-artifact@v4
         with:
-          name: WifiQuien-macos-experimental
-          path: dist/*.zip
+          name: WifiQuien-${{ runner.os }}-experimental
+          path: out/*
 
   release:
-    needs: [windows, linux]
+    needs: [windows, gateway]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Un solo SHA256SUMS.txt (el que comprueba «Actualizar ahora»)
+        run: |
+          mkdir -p files
+          find artifacts -type f ! -name 'SHA256SUMS*' -exec cp {} files/ \;
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          cat files/SHA256SUMS.txt
       - name: Crear borrador de versión
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          files: |
-            artifacts/WifiQuien-windows/*
-            artifacts/WifiQuien-linux/*
-            artifacts/WifiQuien-macos-experimental/*
+          files: files/*

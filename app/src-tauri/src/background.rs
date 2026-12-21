@@ -23,14 +23,13 @@ fn setting(state: &AppState, key: &str, default: &str) -> String {
 
 /// Los cortes también son una categoría de alerta («Cortes de conexión»): se notifican si está activada.
 fn notify_connection(app: &AppHandle, state: &AppState, text: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let wanted = {
         let store = state.store.lock().unwrap();
         let c = wifiquien_core::alerts::AlertCenter::new(&store);
         c.enabled(wifiquien_core::alerts::CAT_CONNECTION) && c.notifies(wifiquien_core::alerts::CAT_CONNECTION)
     };
     if wanted {
-        let _ = app.notification().builder().title("Conexión").body(text).show();
+        crate::notify(app, "Conexión", text);
     }
 }
 

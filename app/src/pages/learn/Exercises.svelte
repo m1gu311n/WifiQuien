@@ -2,6 +2,7 @@
   // Ejercicios que se corrigen solos. Con el mismo número de examen salen los mismos ejercicios.
   import { errorText } from '../../lib/api'
   import { askSave, fileSafe, learn, type Exercise, type Overview, type ResultRow } from '../../lib/learn'
+  import { t } from '../../lib/i18n'
   import Btn from '../../lib/ui/Btn.svelte'
   import Notice from '../../lib/ui/Notice.svelte'
 
@@ -132,7 +133,7 @@
       <span class="text-[15px] font-semibold">Nota: {good} / {rows.length} · {(Math.round((100 * good) / rows.length) / 10).toString().replace('.', ',')}</span>
     {/if}
     <span class="flex-1"></span>
-    <Btn small onclick={() => confirm('¿Enseñar todas las soluciones? Hazlo cuando hayas terminado.') && (showSolutions = true)}>Ver soluciones</Btn>
+    <Btn small onclick={() => confirm(t('¿Enseñar todas las soluciones? Hazlo cuando hayas terminado.')) && (showSolutions = true)}>Ver soluciones</Btn>
     <Btn small onclick={save}>Guardar hoja (HTML)</Btn>
     <Btn small onclick={exportTeacher}>Exportar para el profesor</Btn>
     <Btn small kind="primary" onclick={grade}>Corregir</Btn>

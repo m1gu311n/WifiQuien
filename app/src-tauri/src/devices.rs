@@ -273,9 +273,8 @@ pub(crate) fn presence_changes(store: &Store, network: &str, before: &std::colle
 }
 
 pub(crate) fn notify_presence(app: &AppHandle, lines: &[String]) {
-    use tauri_plugin_notification::NotificationExt;
     for line in lines {
-        let _ = app.notification().builder().title("WifiQuién").body(line).show();
+        crate::notify(app, "WifiQuién", line);
     }
 }
 

@@ -6,6 +6,7 @@
   import Palette from './lib/Palette.svelte'
   import Sidebar from './lib/Sidebar.svelte'
   import { KIND_AUTH, type AgentMessage } from './lib/system'
+  import { loadLang } from './lib/i18n'
   import { loadTheme } from './lib/theme'
   import Welcome from './lib/Welcome.svelte'
   import { app } from './lib/state.svelte'
@@ -55,6 +56,7 @@
   onMount(async () => {
     version = await api.version()
     await loadTheme()
+    await loadLang()
     const first = !(await api.getSetting('notice_shown')) && !(await api.getSetting('wizard_done'))
     await onEvent<AgentMessage>('agent-message', (m) => m.kind === KIND_AUTH && requests.push(m))
     await app.init()

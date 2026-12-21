@@ -570,7 +570,6 @@ pub async fn schedule_delete(app: AppHandle, id: i64) -> CmdResult<()> {
 
 /// Aplica horarios y vencimientos, y avisa de lo que haya pasado.
 fn run_schedules(app: &AppHandle, c: &Ctx) {
-    use tauri_plugin_notification::NotificationExt;
     if c.lab {
         return;
     }
@@ -580,7 +579,7 @@ fn run_schedules(app: &AppHandle, c: &Ctx) {
         .unwrap_or_else(|e| vec![schedules::Notice { level: "error", text: format!("Error en los horarios: {e}") }]);
     for n in &notes {
         let _ = c.store.add_event(&c.net, "bloqueo", &n.text, "");
-        let _ = app.notification().builder().title("Control de acceso").body(&n.text).show();
+        crate::notify(app, "Control de acceso", &n.text);
     }
     if !notes.is_empty() {
         let _ = app.emit("control-changed", ());

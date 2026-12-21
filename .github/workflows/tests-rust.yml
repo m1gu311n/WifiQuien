@@ -1,0 +1,44 @@
+# Pruebas de la versión en Rust (0.9.3 en adelante) en cada cambio.
+name: Pruebas (Rust)
+
+on:
+  push:
+    branches: [main, rust, "prueba/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Interfaz (la app la incrusta al compilar)
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Pasarela y lanzador
+        run: cargo test --locked -p wifiquien-gateway -p wifiquien-console
+      - name: Núcleo (experimental en Linux)
+        continue-on-error: true
+        run: cargo test --locked -p wifiquien-core

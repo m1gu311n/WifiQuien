@@ -238,21 +238,26 @@ pub fn try_run() -> Option<i32> {
     Some(run(cli))
 }
 
-/// La versión publicada no tiene consola propia (es una aplicación de ventana): se engancha a la de
-/// quien la llamó, salvo que la salida ya vaya a un archivo o a otro programa.
+/// La versión publicada no tiene consola propia (es una aplicación de ventana): se engancha a la de quien la
+/// llamó, para escribir en ella y recibir Ctrl+C. Si la salida ya iba a un archivo o a otro programa, se respeta.
 #[cfg(windows)]
 fn attach_console() {
     unsafe extern "system" {
         fn AttachConsole(pid: u32) -> i32;
         fn GetStdHandle(which: u32) -> isize;
+        fn SetStdHandle(which: u32, handle: isize) -> i32;
     }
     const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
-    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
-    // SAFETY: llamadas sin punteros a la API de consola de Windows.
+    const STD: [u32; 3] = [-10i32 as u32, -11i32 as u32, -12i32 as u32]; // entrada, salida, errores
+    // SAFETY: llamadas a la API de consola de Windows con valores, sin punteros.
     unsafe {
-        let h = GetStdHandle(STD_OUTPUT_HANDLE);
-        if h == 0 || h == -1 {
-            AttachConsole(ATTACH_PARENT_PROCESS);
+        let before = STD.map(|id| GetStdHandle(id));
+        if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
+            for (id, h) in STD.into_iter().zip(before) {
+                if h != 0 && h != -1 {
+                    SetStdHandle(id, h);
+                }
+            }
         }
     }
 }

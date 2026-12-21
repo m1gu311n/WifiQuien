@@ -384,10 +384,9 @@ fn switch_store(state: &AppState, lab_on: bool, wipe: bool) -> CmdResult<()> {
         let _ = std::fs::remove_file(lab::db_path());
     }
     *store = if lab_on { Store::open(Some(&lab::db_path())) } else { Store::open(None) }.map_err(err)?;
-    if lab_on {
-        for (k, v) in &prefs {
-            store.set_setting(k, v).map_err(err)?;
-        }
+    // el tema y el idioma se llevan de una base a otra: lo que se cambie en el laboratorio se queda al salir
+    for (k, v) in &prefs {
+        store.set_setting(k, v).map_err(err)?;
     }
     drop(store);
     *state.lab.lock().unwrap() = lab_on;

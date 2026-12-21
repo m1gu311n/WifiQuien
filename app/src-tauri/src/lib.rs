@@ -9,6 +9,7 @@ mod conn;
 mod control;
 mod devices;
 mod guard;
+mod i18n;
 mod learn;
 mod messages;
 mod pdf;
@@ -173,7 +174,7 @@ pub(crate) fn do_scan(app: &AppHandle, show_progress: bool) -> CmdResult<ScanSum
 
 pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     use tauri_plugin_notification::NotificationExt;
-    let _ = app.notification().builder().title(title).body(body).show();
+    let _ = app.notification().builder().title(i18n::t(title)).body(i18n::t(body)).show();
 }
 
 /// Notificación de Windows para las alertas cuya categoría lo tiene activado (Alertas → Qué avisar).
@@ -270,11 +271,16 @@ fn get_setting(state: State<AppState>, key: String) -> CmdResult<Option<String>>
 }
 
 #[tauri::command]
-fn set_setting(state: State<AppState>, key: String, value: String) -> CmdResult<()> {
+fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: String) -> CmdResult<()> {
     if wifiquien_core::db::is_secret_key(&key) {
         return Err("Ese ajuste no se puede cambiar desde aquí.".into());
     }
-    state.store.lock().unwrap().set_setting(&key, &value).map_err(err)
+    state.store.lock().unwrap().set_setting(&key, &value).map_err(err)?;
+    if key == "language" {
+        i18n::set(&value);
+        tray::refresh(&app);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -295,6 +301,7 @@ pub fn run() {
                 oui::set_bundled_file(dir.join("data").join("oui.csv"));
             }
             let store = Store::open(None).map_err(|e| format!("No puedo abrir la base de datos: {e}"))?;
+            i18n::set(&store.get_setting("language").ok().flatten().unwrap_or_default());
             app.manage(AppState {
                 store: Mutex::new(store),
                 local: Mutex::new(None),

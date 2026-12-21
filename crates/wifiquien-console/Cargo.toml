@@ -1,0 +1,10 @@
+[package]
+name = "wifiquien-console"
+description = "Lanzador de consola de WifiQuién: el instalador lo copia como wifiquien.com junto a WifiQuien.exe."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# Sin dependencias: unos pocos KB.
+[dependencies]

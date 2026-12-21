@@ -6,6 +6,7 @@
   import Bar from '../../lib/ui/Bar.svelte'
   import Btn from '../../lib/ui/Btn.svelte'
   import Lesson from '../../lib/ui/Lesson.svelte'
+  import { t } from '../../lib/i18n'
   import Notice from '../../lib/ui/Notice.svelte'
   import Quiz from '../../lib/ui/Quiz.svelte'
 
@@ -38,7 +39,7 @@
   }
 
   async function reset() {
-    if (!confirm('¿Seguro que quieres borrar tu progreso de la ruta de aprendizaje?')) return
+    if (!confirm(t('¿Seguro que quieres borrar tu progreso de la ruta de aprendizaje?'))) return
     progress = await learn.resetProgress()
   }
 

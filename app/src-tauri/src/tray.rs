@@ -10,8 +10,10 @@ use crate::AppState;
 
 const ID: &str = "wifiquien";
 
-/// Las dos líneas del menú que resumen el estado.
-struct Status(MenuItem<Wry>, MenuItem<Wry>);
+/// Las líneas del menú: las dos que resumen el estado y las tres órdenes (para cambiarles el idioma).
+struct Status([MenuItem<Wry>; 5]);
+
+const ORDERS: [&str; 3] = ["Abrir WifiQuién", "Escanear ahora", "Salir"];
 
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -23,17 +25,17 @@ pub fn show(app: &AppHandle) {
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, text: &str, on: bool| MenuItem::with_id(app, id, text, on, None::<&str>);
-    let status = Status(item("s1", "Sin escanear", false)?, item("s2", "Internet: —", false)?);
+    let t = crate::i18n::t;
+    let status = Status([
+        item("s1", &t("Sin escanear"), false)?,
+        item("s2", "Internet: —", false)?,
+        item("open", &t(ORDERS[0]), true)?,
+        item("scan", &t(ORDERS[1]), true)?,
+        item("quit", &t(ORDERS[2]), true)?,
+    ]);
     let sep = || PredefinedMenuItem::separator(app);
-    let menu = Menu::with_items(app, &[
-        &status.0,
-        &status.1,
-        &sep()?,
-        &item("open", "Abrir WifiQuién", true)?,
-        &item("scan", "Escanear ahora", true)?,
-        &sep()?,
-        &item("quit", "Salir", true)?,
-    ])?;
+    let [s1, s2, open, scan, quit] = &status.0;
+    let menu = Menu::with_items(app, &[s1, s2, &sep()?, open, scan, &sep()?, quit])?;
     let mut tray = TrayIconBuilder::with_id(ID)
         .tooltip("WifiQuién")
         .menu(&menu)
@@ -79,12 +81,16 @@ pub fn refresh(app: &AppHandle) {
         None => "—".into(),
         Some(c) => c.internet_ms.map_or("sin Internet".into(), |ms| format!("{ms:.0} ms")),
     };
-    let lab = if *state.lab.lock().unwrap() { " (laboratorio)" } else { "" };
-    let l1 = format!("{online} aparatos · {unknown} sin identificar");
-    let l2 = format!("Internet: {internet} · {alerts} alertas");
+    let t = crate::i18n::t;
+    let lab = if *state.lab.lock().unwrap() { t(" (laboratorio)") } else { String::new() };
+    let l1 = t(&format!("{online} aparatos · {unknown} sin identificar"));
+    let l2 = t(&format!("Internet: {internet} · {alerts} alertas"));
     if let Some(s) = app.try_state::<Status>() {
-        let _ = s.0.set_text(&l1);
-        let _ = s.1.set_text(&l2);
+        let _ = s.0[0].set_text(&l1);
+        let _ = s.0[1].set_text(&l2);
+        for (item, text) in s.0[2..].iter().zip(ORDERS) {
+            let _ = item.set_text(t(text));
+        }
     }
     if let Some(t) = app.tray_by_id(ID) {
         let _ = t.set_tooltip(Some(format!("WifiQuién{lab}\n{l1}\n{l2}")));

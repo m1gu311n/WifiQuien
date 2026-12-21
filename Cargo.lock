@@ -5011,6 +5011,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "wifiquien-console"
+version = "0.9.3"
+
+[[package]]
 name = "wifiquien-core"
 version = "0.9.3"
 dependencies = [

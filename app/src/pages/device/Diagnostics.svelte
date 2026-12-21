@@ -3,6 +3,7 @@
   import { onDestroy } from 'svelte'
   import { errorText, type Device } from '../../lib/api'
   import { dev, type PingResult, type PingStats } from '../../lib/devices'
+  import { t } from '../../lib/i18n'
   import Btn from '../../lib/ui/Btn.svelte'
 
   let { device }: { device: Device } = $props()
@@ -25,7 +26,7 @@
 
   const now = () => new Date().toLocaleTimeString('es-ES')
   function log(text: string) {
-    lines = [...lines.slice(-1999), `[${now()}] ${text}`]
+    lines = [...lines.slice(-1999), `[${now()}] ${t(text)}`]
   }
 
   async function run<T>(title: string, job: () => Promise<T>, done: (r: T) => void) {

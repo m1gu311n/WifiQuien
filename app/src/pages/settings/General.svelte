@@ -5,6 +5,7 @@
   import { askSave } from '../../lib/learn'
   import { app } from '../../lib/state.svelte'
   import { system, type SettingsView } from '../../lib/system'
+  import { currentLang, LANGUAGES, saveLang } from '../../lib/i18n'
   import { currentTheme, saveTheme, type Theme } from '../../lib/theme'
   import Btn from '../../lib/ui/Btn.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -18,6 +19,7 @@
   let view = $state<SettingsView | null>(null)
   let watch = $state<GuardSettings | null>(null)
   let theme = $state<Theme>(currentTheme())
+  let lang = $state(currentLang())
   let version = $state('')
   let note = $state<[string, string] | null>(null)
   let busy = $state(false)
@@ -69,12 +71,17 @@
 
 <div class="mx-auto max-w-4xl space-y-5">
   <h1 class="text-xl font-semibold">Configuración</h1>
-  {#if app.lab}<Notice level="ojo">Estás en el laboratorio: salvo el tema y el agente, lo que cambies aquí solo vale para la red inventada.</Notice>{/if}
+  {#if app.lab}<Notice level="ojo">Estás en el laboratorio: salvo el tema, el idioma y el agente, lo que cambies aquí solo vale para la red inventada.</Notice>{/if}
   {#if note}<Notice level={note[0]}>{note[1]}</Notice>{/if}
 
   <Card title="Apariencia">
     <label class="flex items-center gap-3 text-[13px]">Tema
       <select bind:value={theme} onchange={() => saveTheme(theme)} class={field}><option value="claro">Claro</option><option value="oscuro">Oscuro</option></select>
+    </label>
+    <label class="mt-3 flex items-center gap-3 text-[13px]">Idioma
+      <select bind:value={lang} onchange={() => saveLang(lang)} class={field} translate="no">
+        {#each LANGUAGES as [code, name, done] (code)}<option value={code}>{name}{done === 'parcial' ? ' (parcial)' : ''}</option>{/each}
+      </select>
     </label>
   </Card>
 
