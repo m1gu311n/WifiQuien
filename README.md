@@ -1,4 +1,4 @@
-# WifiQuién 0.9.1 (beta)
+# WifiQuién 0.9.3 (beta)
 
 Mira quién está en tu wifi. Gratis, sin cuentas y sin anuncios.
 
@@ -20,6 +20,7 @@ opcional que nunca envía nada sin que lo veas antes. La 0.8.0 lleva **Aprender*
 temario de PAR, SRI y SAD con tu red como ejemplo, subnetting y VLSM, ejercicios que se corrigen solos, casos
 prácticos de averías y banco de preguntas tipo examen. La 0.8.1 completa el itinerario desde **SMR** (grado
 medio) hasta **ASIR**, con ejercicios y exámenes separados por tema, y añade el minijuego «Carrera de paquetes».
+La 0.9.3 está **reescrita entera en Rust** (Tauri 2, con la interfaz en Svelte y Tailwind) y hace lo mismo que la 0.9.1.
 Todo se guarda en tu ordenador (SQLite); no hay servidor ni telemetría.
 
 > **Privacidad:** WifiQuién no envía nada a Internet salvo en estos casos, todos opcionales y
@@ -126,6 +127,21 @@ de la presencia de los aparatos que vigiles. Opción de abrirse al iniciar Windo
 
 **Idioma:** español (por defecto) o inglés, cambiable en caliente desde Ajustes. Desde la 0.5.0 también
 catalán, gallego, euskera y portugués (traducción parcial: menús, botones y textos principales).
+
+### Nuevo en la 0.9.3: reescrita en Rust
+
+- **Todo el programa en Rust**: el núcleo (`crates/wifiquien-core`), la pasarela (`crates/wifiquien-gateway`) y la
+  aplicación de escritorio con Tauri 2 (`app/`), con la interfaz en Svelte 5 y Tailwind 4. Tiene todas las funciones
+  de la 0.9.1, arranca más rápido y ocupa menos.
+- **Migración automática**: la primera vez que se abre, recoge de la base de datos de la 0.9.1 los nombres de los
+  aparatos, el historial, los ajustes y el progreso en Aprender.
+- **Interfaz también en inglés**, que se elige en Configuración.
+- **Instalador Inno Setup** con el mismo identificador que el de la 0.9.1, así que «Actualizar ahora» pasa de una
+  versión a la otra. Si al equipo le falta WebView2, lo instala.
+- **Lanzador de consola** `wifiquien.com`: las mismas órdenes de siempre desde PowerShell (`wifiquien devices`…).
+- **Pasarela para Linux** en x86_64 y ARM64.
+- En esta versión no hay aplicación de escritorio para Linux ni macOS; para esos sistemas sigue valiendo la 0.9.1.
+- El código Python de la 0.9.1 (`wifiquien/`) se queda en el repositorio como referencia.
 
 ### Nuevo en la 0.9.1: Aprender por temas, certificado e interfaz compacta
 
@@ -339,44 +355,32 @@ global con **Ctrl+K** (aparatos, páginas y acciones), resumen en el icono de la
   el instalador y el paquete de Linux. **Firma gratuita con SignPath** preparada (hay que darse de alta; ver
   [docs/DISTRIBUCION.md](docs/DISTRIBUCION.md)). Plantilla para **winget** y app de **macOS experimental**.
 
-## Probarlo (Windows o Linux, Python 3.10+)
+## Probarlo y compilarlo
+
+Hace falta [Rust](https://rustup.rs) (estable) y [Node.js](https://nodejs.org) 22 (la que usa CI). En Windows,
+WebView2 (ya viene con Windows 10 y 11 actualizados).
 
 ```powershell
-py -m pip install PySide6
-py -m wifiquien update-oui      # una vez: descarga la base de fabricantes
-py -m wifiquien gui             # la ventana
-py -m wifiquien subred 192.168.1.130/26 --dividir 28           # calculadora de subredes (0.8.0)
-py -m wifiquien subred 192.168.10.0/24 --vlsm Ventas:60 Dir:12  # reparto VLSM (0.8.0)
+cd app
+npm ci
+npx tauri dev                        # la ventana, en modo desarrollo
+npx tauri build --no-bundle          # target\release\WifiQuien.exe
+cd ..
+cargo build --release -p wifiquien-console   # target\release\wifiquien-console.exe (wifiquien.com)
+cargo run -p wifiquien-console -- subred 192.168.1.130/26 --dividir 28   # calculadora, sin tocar la red
 ```
 
-## Crear los ejecutables
-
-**Windows (.exe portable):**
-
-```powershell
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1
-```
-
-Sale `dist\WifiQuien.exe` (un solo archivo, con la base de fabricantes dentro).
-
-**Windows (instalador):** necesita [Inno Setup 6](https://jrsoftware.org/isinfo.php)
-(`winget install JRSoftware.InnoSetup`). Después de crear el .exe:
+**Instalador de Windows:** necesita [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install JRSoftware.InnoSetup`). Compila lo que falte y crea el instalador:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build_installer.ps1
 ```
 
-Sale `dist\WifiQuien-0.5.0-instalador.exe` (instalación por usuario, sin administrador,
-en español o inglés; al desinstalar quita también el arranque con Windows).
+Sale `dist\WifiQuien-<versión>-instalador.exe` (instalación por usuario, sin administrador). Si dejas en
+`dist\MicrosoftEdgeWebview2Setup.exe` el instalador oficial de WebView2, va dentro para los equipos que no lo tengan.
 
-**Linux:** en una máquina Linux con Python 3 y PySide6:
-
-```bash
-bash packaging/linux/build_linux.sh
-```
-
-Sale un `.tar.gz` con el programa, el icono, la entrada de menú y `install.sh`
-(instala en `~/.local`, sin sudo; `./install.sh --uninstall` para quitarlo).
+**Pasarela Linux:** `cargo build --release -p wifiquien-gateway`.
 
 Los ejecutables no están firmados: SmartScreen avisará, y los equipos con *Control inteligente
 de aplicaciones* los bloquean. Para la beta, ver [BETA.md](BETA.md). La firma gratuita para proyectos de código
@@ -423,10 +427,24 @@ A partir del segundo, cualquier MAC que no se haya visto antes sale como **Nuevo
 ## Tests
 
 ```powershell
-py -m unittest discover -s tests -v
+cargo test --workspace
+cd app; npm run check
 ```
 
+Las pruebas de la versión Python (0.9.1) siguen en `tests/`: `py -m unittest discover -s tests -v`.
+
 ## Estructura
+
+```
+crates/wifiquien-core/      núcleo en Rust: escaneo, base de datos, seguridad, Aprender...
+crates/wifiquien-gateway/   pasarela para Linux (control real con nftables)
+crates/wifiquien-console/   lanzador de consola (wifiquien.com)
+app/src-tauri/              aplicación de escritorio (Tauri 2) y órdenes de consola
+app/src/                    interfaz en Svelte 5 y Tailwind 4; traducción en app/src/lib/i18n.json
+packaging/                  instalador (Inno Setup) y scripts de compilación
+```
+
+Versión anterior en Python (0.9.1), que se queda como referencia:
 
 ```
 wifiquien/
